@@ -1,0 +1,141 @@
+name: Nod - integration reelle et publication controlee
+
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - '.github/workflows/test-nod-integration.yml'
+      - 'scripts/smoke_nod_runtipi.py'
+      - 'scripts/Dockerfile.nod-runtime'
+      - 'apps/nod/**'
+      - 'docs/nod-runtipi-override.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nod-integration-release
+  cancel-in-progress: false
+
+env:
+  NOD_IMAGE_TAG: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+
+jobs:
+  integration:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      checksum: ${{ steps.export.outputs.checksum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: n8n-io/nod
+          ref: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+          path: .nod-upstream
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+      - name: Validate source and build four native images
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C .nod-upstream rev-parse HEAD)" = "$NOD_IMAGE_TAG"
+          test "$(uname -m)" = x86_64
+          for service in server browser workspace runtime; do
+            case "$service" in
+              server) file=.nod-upstream/deployment/self-host/Dockerfile ;;
+              browser) file=.nod-upstream/Dockerfile.browser ;;
+              workspace) file=.nod-upstream/Dockerfile.workspace ;;
+              runtime) file=scripts/Dockerfile.nod-runtime ;;
+            esac
+            docker buildx build --load --platform linux/amd64 \
+              --file "$file" --tag "nod-$service:$NOD_IMAGE_TAG" \
+              --label "org.opencontainers.image.revision=$NOD_IMAGE_TAG" .nod-upstream
+          done
+      - name: Run official native hosting check
+        working-directory: .nod-upstream
+        run: node deployment/self-host/check.mjs
+      - name: Validate simulated generated Compose
+        run: python3 scripts/check_nod_compose.py
+      - name: Run real containers and cold bind-mount restore
+        run: python3 scripts/smoke_nod_runtipi.py
+      # No artifact or registry write unless the owner explicitly approves
+      # this exact catalog commit through a repository Actions variable.
+      - name: Export only the tested image set
+        id: export
+        if: vars.NOD_APPROVED_CATALOG_COMMIT == github.sha
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/nod-release"
+          cd "$RUNNER_TEMP/nod-release"
+          for service in server browser workspace runtime; do
+            docker image inspect --format '{{.Id}}' "nod-$service:$NOD_IMAGE_TAG" >> image-ids.txt
+          done
+          docker save "nod-server:$NOD_IMAGE_TAG" "nod-browser:$NOD_IMAGE_TAG" \
+            "nod-workspace:$NOD_IMAGE_TAG" "nod-runtime:$NOD_IMAGE_TAG" | gzip -1 > images.tar.gz
+          sha256sum images.tar.gz image-ids.txt > checksums.sha256
+          echo "checksum=$(sha256sum checksums.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer validated images
+        if: vars.NOD_APPROVED_CATALOG_COMMIT == github.sha
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nod-tested-${{ github.sha }}
+          path: ${{ runner.temp }}/nod-release/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: integration
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration' && vars.NOD_APPROVED_CATALOG_COMMIT == github.sha && needs.integration.result == 'success' && needs.integration.outputs.checksum != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nod-tested-${{ github.sha }}
+          path: ${{ runner.temp }}/nod-release/
+      - name: Verify artifact and image identities (no upstream code executed)
+        env:
+          CHECKSUM: ${{ needs.integration.outputs.checksum }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/nod-release"
+          [[ "$CHECKSUM" =~ ^[a-f0-9]{64}$ ]]
+          echo "$CHECKSUM  checksums.sha256" | sha256sum -c -
+          sha256sum -c checksums.sha256
+          docker load -i images.tar.gz
+          for service in server browser workspace runtime; do
+            docker image inspect --format '{{.Id}}' "nod-$service:$NOD_IMAGE_TAG"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "nod-$service:$NOD_IMAGE_TAG")" = "$NOD_IMAGE_TAG"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "nod-$service:$NOD_IMAGE_TAG")" = linux/amd64
+          done > actual-ids.txt
+          cmp image-ids.txt actual-ids.txt
+      - name: Publish approved images and record immutable digests
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # Include catalog commit and run attempt: avoid reusing a mutable source-only tag.
+          tag="$NOD_IMAGE_TAG-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"
+          for service in server browser workspace runtime; do
+            target="ghcr.io/progregorybrunel/nod-$service:$tag"
+            docker tag "nod-$service:$NOD_IMAGE_TAG" "$target"
+            docker push "$target"
+            digest="$(docker buildx imagetools inspect "$target" | awk '/^Digest:/ {print $2; exit}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s@%s\n' "$target" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
