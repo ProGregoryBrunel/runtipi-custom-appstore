@@ -1,0 +1,57 @@
+{
+  "name": "Nod",
+  "id": "nod",
+  "available": false,
+  "exposable": true,
+  "no_gui": false,
+  "dynamic_config": true,
+  "port": 4310,
+  "tipi_version": 1,
+  "version": "0.0.0",
+  "categories": [
+    "ai"
+  ],
+  "description": "Experimental self-hosted personal AI agent by n8n Labs. Integration draft, not installable.",
+  "short_desc": "Self-hosted personal AI agent",
+  "author": "n8n Labs",
+  "source": "https://github.com/n8n-io/nod",
+  "website": "https://nod.n8n.io/",
+  "form_fields": [
+    {
+      "type": "text",
+      "label": "Nod public origin (HTTPS, no trailing slash)",
+      "required": true,
+      "env_variable": "NOD_PUBLIC_URL",
+      "regex": "^https://[A-Za-z0-9.-]+$",
+      "hint": "Must match the actual Traefik HTTPS origin."
+    },
+    {
+      "type": "password",
+      "label": "Nod authentication token",
+      "required": true,
+      "env_variable": "NOD_AUTH_TOKEN",
+      "regex": "^[a-f0-9]{64}$",
+      "hint": "Generate 32 random bytes as hexadecimal; keep private."
+    },
+    {
+      "type": "password",
+      "label": "Nod vault key",
+      "required": true,
+      "env_variable": "NOD_VAULT_KEY",
+      "regex": "^[A-Za-z0-9+/]{43}=$",
+      "hint": "Generate 32 random bytes as standard base64; preserve for restore."
+    },
+    {
+      "type": "password",
+      "label": "Dedicated PostgreSQL password",
+      "required": true,
+      "env_variable": "NOD_POSTGRES_PASSWORD",
+      "regex": "^[a-f0-9]{64}$",
+      "hint": "Generate a distinct 32-byte hexadecimal password; preserve across updates."
+    }
+  ],
+  "supported_architectures": [
+    "amd64"
+  ],
+  "min_tipi_version": "4.12.0"
+}

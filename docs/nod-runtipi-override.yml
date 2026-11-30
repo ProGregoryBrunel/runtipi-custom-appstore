@@ -1,0 +1,28 @@
+# Review template for user-config/pro-runtipi/nod/docker-compose.yml.
+# Requires Compose >= 2.24.4; not copied or applied automatically.
+services:
+  server:
+    profiles: !override []
+    networks: !override
+      backend: {}
+      control: {}
+      outbound: {gw_priority: 1}
+      tipi_main_network: {gw_priority: 0}
+    ports: !override []
+  postgres:
+    profiles: !override []
+    networks: !override [backend]
+  runtime:
+    profiles: !override []
+    network_mode: !reset null
+    networks: !override [control]
+    volumes: !override
+      - /var/run/docker.sock:/var/run/docker.sock
+  browser:
+    profiles: !override []
+    networks: !override [browser]
+  workspace:
+    profiles: !override []
+  workspace-network:
+    profiles: !override []
+    networks: !override [workspace]

@@ -1,0 +1,152 @@
+# DRAFT: unavailable; image tags below are planned, not published.
+# All services are disabled by default. Install only with the reviewed
+# user-config override and prepared private directories.
+services:
+  server:
+    image: ghcr.io/progregorybrunel/nod-server:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    profiles: [nod-isolation-required]
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      NOD_ENVIRONMENT: production
+      NOD_HOST: 0.0.0.0
+      PORT: "4310"
+      NOD_DATA_ROOT: /var/lib/nod
+      NOD_PUBLIC_URL: ${NOD_PUBLIC_URL:?Set HTTPS origin}
+      NOD_AUTH_TOKEN: ${NOD_AUTH_TOKEN:?Set token}
+      NOD_VAULT_KEY: ${NOD_VAULT_KEY:?Set vault key}
+      DATABASE_URL: postgresql://nod:${NOD_POSTGRES_PASSWORD:?Set database password}@postgres:5432/nod
+      DOCKER_HOST: tcp://runtime:2375
+      WORKSPACE_CONTAINER: nod-workspace-${COMPOSE_PROJECT_NAME}
+      BROWSER_CONTAINER: nod-browser-${COMPOSE_PROJECT_NAME}
+      NOD_APP_VERSION: "cccefbd5f0b756a5d37640f5bb79c539aeaad4ee"
+      NOD_ANALYTICS_ENABLED: "false"
+      NOD_FEEDBACK_ENABLED: "false"
+    volumes:
+      - ${APP_DATA_DIR}/server-data:/var/lib/nod
+      - ${APP_DATA_DIR}/workspace-data:/var/lib/nod/workspaces
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777,size=256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: 2g
+    networks: [backend, control, outbound]
+    depends_on:
+      postgres: {condition: service_healthy}
+      runtime: {condition: service_started}
+      browser: {condition: service_healthy}
+      workspace: {condition: service_started}
+    healthcheck:
+      test: ['CMD', 'node', '/app/healthcheck.mjs']
+      interval: 15s
+      timeout: 6s
+      retries: 10
+      start_period: 60s
+    x-runtipi:
+      is_main: true
+      internal_port: 4310
+  postgres:
+    image: postgres:17-alpine@sha256:eee6c6e1b0894fa4fe0075eb054af9fd1cf39a35321c2d4110626cfe506411fb
+    profiles: [nod-isolation-required]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nod
+      POSTGRES_PASSWORD: ${NOD_POSTGRES_PASSWORD:?Set database password}
+      POSTGRES_DB: nod
+    volumes:
+      - ${APP_DATA_DIR}/postgres-data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U nod -d nod']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  runtime:
+    image: ghcr.io/progregorybrunel/nod-runtime:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    profiles: [nod-isolation-required]
+    restart: unless-stopped
+    init: true
+    command: ['node', '/app/docker-proxy.mjs']
+    environment:
+      WORKSPACE_CONTAINER: nod-workspace-${COMPOSE_PROJECT_NAME}
+      BROWSER_CONTAINER: nod-browser-${COMPOSE_PROJECT_NAME}
+    # Fail closed without the private override: no Docker socket and no network.
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 128m
+  browser:
+    image: ghcr.io/progregorybrunel/nod-browser:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    profiles: [nod-isolation-required]
+    container_name: nod-browser-${COMPOSE_PROJECT_NAME}
+    hostname: nod-browser
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    pids_limit: 1024
+    mem_limit: 3g
+    shm_size: 512m
+    volumes:
+      - ${APP_DATA_DIR}/browser-data:/data
+    tmpfs:
+      - /tmp:size=512m
+      - /home/node:uid=1000,gid=1000,mode=700,size=256m
+    networks: [browser]
+    healthcheck:
+      test: ['CMD', 'node', '-e', 'const s=require("node:net").connect("/data/control.sock");s.on("connect",()=>{s.end();process.exit(0)});s.on("error",()=>process.exit(1))']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  workspace:
+    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    profiles: [nod-isolation-required]
+    container_name: nod-workspace-${COMPOSE_PROJECT_NAME}
+    restart: unless-stopped
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 512
+    mem_limit: 2g
+    volumes:
+      - ${APP_DATA_DIR}/workspace-data:/workspace
+      - ${APP_DATA_DIR}/workspace-tools:/home/node
+    network_mode: service:workspace-network
+    depends_on:
+      workspace-network: {condition: service_healthy, restart: true}
+    command: ['sleep', 'infinity']
+  workspace-network:
+    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    profiles: [nod-isolation-required]
+    dns: [1.1.1.1, 8.8.8.8]
+    user: root
+    restart: unless-stopped
+    init: true
+    entrypoint: /usr/local/bin/nod-workspace-network
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp:size=1m]
+    pids_limit: 32
+    mem_limit: 64m
+    networks: [workspace]
+    healthcheck:
+      test: ['CMD', 'test', '-f', '/tmp/network-ready']
+      interval: 2s
+      timeout: 3s
+      retries: 10
+networks:
+  backend: {internal: true}
+  control: {internal: true}
+  outbound: {}
+  browser: {}
+  workspace: {}
+x-runtipi:
+  schema_version: 2

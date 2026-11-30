@@ -1,0 +1,28 @@
+name: Nod - revue Compose Runtipi
+
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - 'apps/nod/**'
+      - 'docs/nod-runtipi-override.yml'
+      - 'scripts/check_nod_compose.py'
+      - '.github/workflows/test-nod-runtipi.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compose-review:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check Compose version and simulated Runtipi topology
+        run: |
+          docker compose version
+          python3 -c 'import yaml'
+          python3 scripts/check_nod_compose.py
