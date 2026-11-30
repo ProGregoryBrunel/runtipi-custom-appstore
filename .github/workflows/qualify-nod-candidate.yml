@@ -73,9 +73,18 @@ jobs:
               --file "$file" --tag "nod-$service:$NOD_CANDIDATE_REVISION" \
               --label "org.opencontainers.image.revision=$NOD_CANDIDATE_REVISION" .nod-upstream
           done
-      - name: Run upstream native check
+      - name: Run upstream native check against the built revision
         working-directory: .nod-upstream
-        run: node deployment/self-host/check.mjs
+        env:
+          NOD_IMAGE_TAG: ${{ needs.discover.outputs.revision }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$NOD_IMAGE_TAG" = "$NOD_CANDIDATE_REVISION"
+          for service in server browser workspace; do
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "nod-$service:$NOD_IMAGE_TAG")" = "$NOD_IMAGE_TAG"
+          done
+          node deployment/self-host/check.mjs
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22.23.4'
