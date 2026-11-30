@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "upstream_repository": "n8n-io/nod",
+  "upstream_revision": "cccefbd5f0b756a5d37640f5bb79c539aeaad4ee",
+  "upstream_package_version": "0.1.0",
+  "upstream_workflow_id": 394451813,
+  "upstream_validated_run_id": 46420976796,
+  "publication": {
+    "run_id": 46450368415,
+    "attempt": 2,
+    "catalog_commit": "a3d80a165c6d66d06efecff67edd71d7b0987924"
+  },
+  "platform": "linux/amd64",
+  "images": {
+    "server": "ghcr.io/progregorybrunel/nod-server:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:4e2121b8fc3088939f4a4b4709717d53b0a71ec2731520595a295911418ed491",
+    "browser": "ghcr.io/progregorybrunel/nod-browser:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:960bee5217a7bc1896088ce10cd232da748ea25717067b1144a38b1fe13191ad",
+    "workspace": "ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:752dd5099a0ddfab7c001d59d2477311fee5c65f9bbdaa5211db25d10d9e6069",
+    "runtime": "ghcr.io/progregorybrunel/nod-runtime:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:554494a0a37cd713d4b69147489ea0854ea1cd9713a5857fb2ec6dc42ec78e2d"
+  }
+}

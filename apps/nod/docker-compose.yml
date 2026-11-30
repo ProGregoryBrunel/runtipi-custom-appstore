@@ -1,9 +1,9 @@
-# DRAFT: unavailable; image tags below are planned, not published.
+# REVIEW ONLY: unavailable; published and verified immutable GHCR images.
 # All services are disabled by default. Install only with the reviewed
 # user-config override and prepared private directories.
 services:
   server:
-    image: ghcr.io/progregorybrunel/nod-server:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    image: ghcr.io/progregorybrunel/nod-server:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:4e2121b8fc3088939f4a4b4709717d53b0a71ec2731520595a295911418ed491
     profiles: [nod-isolation-required]
     restart: unless-stopped
     init: true
@@ -65,7 +65,7 @@ services:
       timeout: 3s
       retries: 30
   runtime:
-    image: ghcr.io/progregorybrunel/nod-runtime:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    image: ghcr.io/progregorybrunel/nod-runtime:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:554494a0a37cd713d4b69147489ea0854ea1cd9713a5857fb2ec6dc42ec78e2d
     profiles: [nod-isolation-required]
     restart: unless-stopped
     init: true
@@ -81,7 +81,7 @@ services:
     pids_limit: 64
     mem_limit: 128m
   browser:
-    image: ghcr.io/progregorybrunel/nod-browser:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    image: ghcr.io/progregorybrunel/nod-browser:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:960bee5217a7bc1896088ce10cd232da748ea25717067b1144a38b1fe13191ad
     profiles: [nod-isolation-required]
     container_name: nod-browser-${COMPOSE_PROJECT_NAME}
     hostname: nod-browser
@@ -105,7 +105,7 @@ services:
       timeout: 3s
       retries: 30
   workspace:
-    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:752dd5099a0ddfab7c001d59d2477311fee5c65f9bbdaa5211db25d10d9e6069
     profiles: [nod-isolation-required]
     container_name: nod-workspace-${COMPOSE_PROJECT_NAME}
     restart: unless-stopped
@@ -122,7 +122,7 @@ services:
       workspace-network: {condition: service_healthy, restart: true}
     command: ['sleep', 'infinity']
   workspace-network:
-    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:752dd5099a0ddfab7c001d59d2477311fee5c65f9bbdaa5211db25d10d9e6069
     profiles: [nod-isolation-required]
     dns: [1.1.1.1, 8.8.8.8]
     user: root

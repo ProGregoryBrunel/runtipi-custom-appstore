@@ -1,0 +1,47 @@
+name: Nod - validation des images publiees
+
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - 'apps/nod/**'
+      - 'docs/nod-runtipi-override.yml'
+      - 'scripts/smoke_nod_runtipi.py'
+      - '.github/workflows/test-nod-registry.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  registry:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NOD_USE_REGISTRY: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Pull exactly the public images recorded in the catalog
+        run: |
+          python3 - <<'PY'
+          import json, re, subprocess, yaml
+          from pathlib import Path
+          app=Path('apps/nod')
+          lock=json.loads((app/'image-lock.json').read_text())
+          catalog=yaml.safe_load((app/'docker-compose.yml').read_text())
+          images=lock['images']
+          assert set(images)=={'server','browser','workspace','runtime'}
+          for name,ref in images.items():
+              assert re.fullmatch(r'ghcr\.io/progregorybrunel/nod-'+name+r':[a-f0-9-]+@sha256:[a-f0-9]{64}',ref),ref
+              assert catalog['services'][name]['image']==ref
+              subprocess.run(['docker','pull','--platform','linux/amd64',ref],check=True)
+              obj=json.loads(subprocess.check_output(['docker','image','inspect',ref]))[0]
+              assert obj['Os']=='linux' and obj['Architecture']=='amd64'
+              assert obj['Config']['Labels']['org.opencontainers.image.revision']==lock['upstream_revision']
+              assert any(d.endswith(ref.split('@')[1]) for d in obj['RepoDigests'])
+          assert catalog['services']['workspace-network']['image']==images['workspace']
+          PY
+      - name: Run real containers and cold restore using the published images
+        run: python3 scripts/smoke_nod_runtipi.py

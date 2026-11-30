@@ -1,0 +1,33 @@
+name: Nod - surveillance des versions serveur
+
+on:
+  push:
+    branches: [nod-integration, main]
+    paths:
+      - '.github/workflows/watch-nod.yml'
+      - 'scripts/watch_nod_updates.py'
+      - 'apps/nod/image-lock.json'
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nod-upstream-watch-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/nod-integration')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Watch only successful upstream AMD64 self-host builds
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/watch_nod_updates.py

@@ -4,11 +4,8 @@ on:
   push:
     branches: [nod-integration]
     paths:
-      - '.github/workflows/test-nod-integration.yml'
-      - 'scripts/smoke_nod_runtipi.py'
       - 'scripts/Dockerfile.nod-runtime'
-      - 'apps/nod/**'
-      - 'docs/nod-runtipi-override.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

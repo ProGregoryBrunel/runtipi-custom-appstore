@@ -98,14 +98,21 @@ def run():
         return result.stdout.strip() if capture else result
     source = yaml.safe_load((APP/"docker-compose.yml").read_text())
     source.pop("x-runtipi")
+    use_registry = os.environ.get("NOD_USE_REGISTRY") == "1"
+    images = {}
     injected = project+"_network"
     source["networks"][injected] = {}
     source["networks"]["tipi_main_network"] = {"external": True, "name": proxy_net}
     for service in source["services"].values():
         main = service.pop("x-runtipi",{}).get("is_main",False)
         if service["image"].startswith("ghcr.io/progregorybrunel/nod-"):
-            service["image"] = service["image"].split("/")[-1]
-            assert service["image"].endswith(":"+REV)
+            reference = service["image"]
+            name = reference.split("/")[-1].split(":")[0]
+            assert name in {"nod-server", "nod-browser", "nod-workspace", "nod-runtime"}
+            assert reference.split(":",1)[1].startswith(REV+"-")
+            assert "@sha256:" in reference
+            service["image"] = reference if use_registry else name+":"+REV
+            images[name] = service["image"]
         if service.get("network_mode"):
             service["networks"] = {}
             service["ports"] = []
@@ -132,7 +139,7 @@ def run():
                 "-o","1000","-g","1000",str(data/directory))
         cmd("sudo","install","-d","-m","0700",str(data/"postgres-data"))
         cmd("docker","run","--rm","--network","none","--user","0","--entrypoint","sh",
-            "-v",str(data/"workspace-tools")+":/seed","nod-workspace:"+REV,
+            "-v",str(data/"workspace-tools")+":/seed",images["nod-workspace"],
             "-c","cp -a /home/node/. /seed/ && chown 1000:1000 /seed && chmod 700 /seed")
         envfile=data/"app.env"
         envfile.write_text("NOD_AUTH_TOKEN="+token+"\nNOD_VAULT_KEY="+vault+"\nNOD_POSTGRES_PASSWORD="+password+"\n")
@@ -163,7 +170,7 @@ def run():
         # A simulated ingress client reaches the server, not a published host port.
         def ingress():
             cmd("docker","run","--rm","--network",proxy_net,"--entrypoint","node",
-                "nod-runtime:"+REV,"-e",HTTP,"server","nod.example.invalid",token)
+                images["nod-runtime"],"-e",HTTP,"server","nod.example.invalid",token)
         ingress()
         for target,port in (("runtime","2375"),("postgres","5432")):
             ip=next(iter(objects[target]["NetworkSettings"]["Networks"].values()))["IPAddress"]
@@ -171,7 +178,7 @@ def run():
             for service in ("browser","workspace"):
                 exec_node(service,BLOCKED,ip,port)
             cmd("docker","run","--rm","--network",proxy_net,"--entrypoint","node",
-                "nod-runtime:"+REV,"-e",BLOCKED,ip,port)
+                images["nod-runtime"],"-e",BLOCKED,ip,port)
         compose("exec","-T","server","node","--import","tsx","--input-type=module","-e",PROBE)
         print("PASS: live six-service topology, no host ports, auth, proxy refusal, workspace and browser.",flush=True)
         compose("stop","-t","30")

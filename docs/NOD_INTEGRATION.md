@@ -1,6 +1,6 @@
 # Nod integration - review branch only
 
-Initial upstream revision: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee. The native build test passed in run 46441769246. The app is deliberately unavailable, with version 0.0.0 as a placeholder, and all services are behind a disabled profile. Image references are planned GHCR tags, not published or immutable digests yet.
+Initial upstream revision: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee. The native build test passed in run 46441769246. The app is deliberately unavailable, with upstream package version 0.1.0 and full revision pinned, and all services are behind a disabled profile. All four GHCR image references are published and pinned by immutable digest; anonymous manifest checks passed from the target VPS.
 
 ## Design
 
@@ -14,8 +14,8 @@ Initial upstream revision: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee. The native 
 
 ## Publication plan
 
-Build server/browser/workspace with official Dockerfiles and runtime with scripts/Dockerfile.nod-runtime. Use AMD64 standard runner. Pin source commit and actions. Test actual images and effective Compose; publication must use exactly tested image identities, on a separate trusted job with packages:write only (no upstream code executed there). GHCR tags/digests and anonymous pulls must be verified before enabling the app. No publication or automatic catalog update is enabled at this stage. Watch only successful upstream self-host builds, not arbitrary desktop releases or every main commit. Fail closed on topology drift, incompatible migrations, failed tests or missing digests.
+Build server/browser/workspace with official Dockerfiles and runtime with scripts/Dockerfile.nod-runtime. Use AMD64 standard runner. Pin source commit and actions. Test actual images and effective Compose; publication must use exactly tested image identities, on a separate trusted job with packages:write only (no upstream code executed there). GHCR tags/digests and anonymous pulls must be verified before enabling the app. Initial GHCR publication succeeded on attempt 2 of run 46450368415. Automated catalog updates remain disabled. A six-hour read-only watch is prepared; schedules only run after merge into the default branch. Watch only successful upstream self-host builds, not arbitrary desktop releases or every main commit. Fail closed on topology drift, incompatible migrations, failed tests or missing digests.
 
 ## Validation still required
 
-The config-only smoke test simulates the network injection of Runtipi v4.12.0. It is not a test of the actual generator, running containers, credentials, permissions, native backup, or restore. Next: verify on the actual generator, test the six-service stack with synthetic data and native backup/restore, then authorize publication and installation separately. No production changes.
+The config-only smoke test simulates the network injection of Runtipi v4.12.0. It is not a test of the actual generator, running containers, credentials, permissions, native backup, or restore. Next: verify on the actual generator, test the six-service stack with synthetic data and native backup/restore, then authorize installation separately. No production changes.

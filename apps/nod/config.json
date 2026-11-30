@@ -7,11 +7,11 @@
   "dynamic_config": true,
   "port": 4310,
   "tipi_version": 1,
-  "version": "0.0.0",
+  "version": "0.1.0",
   "categories": [
     "ai"
   ],
-  "description": "Experimental self-hosted personal AI agent by n8n Labs. Integration draft, not installable.",
+  "description": "Nod 0.1.0 (cccefbd), experimental self-hosted personal AI agent by n8n Labs. Integration under validation.",
   "short_desc": "Self-hosted personal AI agent",
   "author": "n8n Labs",
   "source": "https://github.com/n8n-io/nod",
