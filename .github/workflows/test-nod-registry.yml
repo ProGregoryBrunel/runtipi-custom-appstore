@@ -7,6 +7,8 @@ on:
       - 'apps/nod/**'
       - 'docs/nod-runtipi-override.yml'
       - 'scripts/smoke_nod_runtipi.py'
+      - 'scripts/nod_backup_copy_sim.mjs'
+      - 'scripts/nod_backup_metadata.py'
       - '.github/workflows/test-nod-registry.yml'
 
 permissions:
@@ -23,6 +25,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.4'
       - name: Pull exactly the public images recorded in the catalog
         run: |
           python3 - <<'PY'
@@ -43,5 +48,6 @@ jobs:
               assert any(d.endswith(ref.split('@')[1]) for d in obj['RepoDigests'])
           assert catalog['services']['workspace-network']['image']==images['workspace']
           PY
-      - name: Run real containers and cold restore using the published images
-        run: python3 scripts/smoke_nod_runtipi.py
+      - name: Run private data and simulated native archive restore using published images
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,NOD_USE_REGISTRY,PATH env "PATH=$PATH" python3 scripts/smoke_nod_runtipi.py

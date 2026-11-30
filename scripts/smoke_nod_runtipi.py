@@ -3,6 +3,8 @@
 Runs only on a disposable GitHub-hosted runner. Never run on production.
 """
 import base64
+import shutil
+import stat
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,7 @@ import subprocess
 import tempfile
 import uuid
 import yaml
+from nod_backup_metadata import capture, restore, serialize
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "apps/nod"
@@ -80,15 +83,18 @@ setTimeout(()=>{s.destroy();process.exit(0)},2000);
 def run():
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+    assert os.geteuid() == 0, "Disposable CI runner only; numeric ownership requires root"
     assert json.loads((APP/"config.json").read_text())["available"] is False
     suffix = uuid.uuid4().hex[:12]
     project = "nod-ci-"+suffix
     proxy_net = project+"-ingress"
     tmp = Path(tempfile.mkdtemp(prefix="nod-ci-"))
-    data = tmp/"data"
+    app_data = tmp/"app-data"
+    private = tmp/"user-config"
+    data = private/"runtime-data"
     token, password = secrets.token_hex(32), secrets.token_hex(32)
     vault = base64.b64encode(secrets.token_bytes(32)).decode()
-    env = dict(os.environ, APP_DATA_DIR=str(data), NOD_PUBLIC_URL="https://nod.example.invalid",
+    env = dict(os.environ, APP_DATA_DIR=str(app_data), NOD_PRIVATE_DATA_DIR=str(data), NOD_PUBLIC_URL="https://nod.example.invalid",
                NOD_AUTH_TOKEN=token, NOD_POSTGRES_PASSWORD=password,NOD_VAULT_KEY=vault,
                COMPOSE_PROJECT_NAME=project)
     env.pop("COMPOSE_PROFILES", None)
@@ -133,6 +139,8 @@ def run():
     network_created=False
     try:
         # Prepare fresh bind mounts with image-defined ownership, not broad chmod.
+        app_data.mkdir(mode=0o700)
+        private.mkdir(mode=0o700)
         data.mkdir(mode=0o700)
         for directory in ("server-data","workspace-data","workspace-tools","browser-data"):
             cmd("sudo","install","-d","-m","0755" if directory=="workspace-data" else "0700",
@@ -141,14 +149,31 @@ def run():
         cmd("docker","run","--rm","--network","none","--user","0","--entrypoint","sh",
             "-v",str(data/"workspace-tools")+":/seed",images["nod-workspace"],
             "-c","cp -a /home/node/. /seed/ && chown 1000:1000 /seed && chmod 700 /seed")
-        envfile=data/"app.env"
+        envfile=app_data/"app.env"
+        override_copy=private/"docker-compose.yml"
+        shutil.copyfile(ROOT/"docs/nod-runtipi-override.yml",override_copy)
+        override_copy.chmod(0o600)
+        config_env=private/"app.env"
+        config_env.write_text("NOD_PRIVATE_DATA_DIR="+str(data)+"\n")
+        config_env.chmod(0o600)
         envfile.write_text("NOD_AUTH_TOKEN="+token+"\nNOD_VAULT_KEY="+vault+"\nNOD_POSTGRES_PASSWORD="+password+"\n")
         envfile.chmod(0o600)
         expected_env=envfile.read_bytes()
+        original_metadata=capture(data)
+        # Simulate the lifecycle chmod of app-data, without touching user-config.
+        for path in (app_data,envfile):
+            path.chmod(path.stat().st_mode | 0o777)
+        assert capture(data)==original_metadata
+        envfile.chmod(0o600)
         cmd("docker","network","create",proxy_net,capture=True)
         network_created=True
         effective=json.loads(compose("config","--format","json",capture=True))
         assert set(effective["services"])=={"server","postgres","runtime","browser","workspace","workspace-network"}
+        for name,service in effective["services"].items():
+            for mount in service.get("volumes",[]):
+                if mount["target"] != "/var/run/docker.sock":
+                    assert mount["source"].startswith(str(data)+"/"), name
+                    assert mount["bind"]["create_host_path"] is False, name
         compose("up","-d","--no-build","--wait","--wait-timeout","180")
         expected={"server":{"backend","control","outbound","tipi_main_network"},
                   "postgres":{"backend"},"runtime":{"control"},"browser":{"browser"},"workspace-network":{"workspace"}}
@@ -182,22 +207,62 @@ def run():
         compose("exec","-T","server","node","--import","tsx","--input-type=module","-e",PROBE)
         print("PASS: live six-service topology, no host ports, auth, proxy refusal, workspace and browser.",flush=True)
         compose("stop","-t","30")
-        # A cold archive of the real bind mounts, not the native Runtipi backup API.
-        # Fail if persistent sockets/hardlinks could break native archive compatibility.
-        special=cmd("sudo","find",str(data),"-type","s","-o","-type","f","-links","+1",capture=True)
-        assert not special,"Persistent sockets or hardlinks require native backup review"
-        archive=tmp/"snapshot.tar"
-        cmd("sudo","tar","--numeric-owner","-cpf",str(archive),"-C",str(data),".")
+        # All six services stopped. Exercise a synthetic mixed-owner directory
+        # as well as the actual PostgreSQL/browser/workspace state.
+        assert not compose("ps","--status","running","-q",capture=True)
+        connected=data/"workspace-data"/"ci-connected-owner"
+        connected.mkdir(mode=0o700)
+        os.chown(connected,20001,1002)
+        (connected/"probe").write_text("synthetic mixed owner")
+        os.chown(connected/"probe",20001,1002)
+        (connected/"probe").chmod(0o600)
+        manifest=capture(data)
+        manifest_path=private/"metadata.json"
+        with manifest_path.open("x",encoding="utf-8") as out:
+            os.fchmod(out.fileno(),0o600)
+            out.write(serialize(manifest))
+            out.flush()
+            os.fsync(out.fileno())
+        # Reproduce the native archive stages, NOT the native Runtipi API.
+        # The Node simulation intentionally recreates directories with default
+        # metadata, as observed in the target Runtipi v4.12.0 backend.
+        backup=tmp/"backup.tar.gz"
+        cmd("node",str(ROOT/"scripts/nod_backup_copy_sim.mjs"),"backup",
+            str(app_data),str(private),str(backup),str(tmp/"staging"))
         compose("down","--remove-orphans")
-        data.rename(tmp/"original-data")
-        data.mkdir(mode=0o700)
-        cmd("sudo","tar","--numeric-owner","-xpf",str(archive),"-C",str(data))
+        app_data.rename(tmp/"original-app-data")
+        private.rename(tmp/"original-user-config")
+        cmd("node",str(ROOT/"scripts/nod_backup_copy_sim.mjs"),"restore",
+            str(backup),str(app_data),str(private),str(tmp/"extract"))
+        restored_manifest=json.loads(manifest_path.read_text())
+        assert restored_manifest==manifest
+        assert capture(data)!=manifest, "Expected directory metadata loss"
+        assert data.stat().st_uid==0
+        assert (data/"workspace-data"/"ci-connected-owner").stat().st_uid==0
+        # Repair only a stopped and locally trusted restored tree.
+        private.chmod(0o700)
+        os.chown(private,0,0)
+        app_data.chmod(0o700)
+        os.chown(app_data,0,0)
+        for file in (envfile,manifest_path,override_copy,config_env):
+            assert stat.S_ISREG(file.lstat().st_mode)
+            os.chown(file,0,0)
+            file.chmod(0o600)
+        restore(data,restored_manifest)
+        assert capture(data)==manifest
         assert envfile.read_bytes()==expected_env
         assert envfile.stat().st_mode & 0o777 == 0o600
+        assert config_env.read_text()=="NOD_PRIVATE_DATA_DIR="+str(data)+"\n"
+        assert override_copy.read_bytes()==(ROOT/"docs/nod-runtipi-override.yml").read_bytes()
+        for line in envfile.read_text().splitlines():
+            key,value=line.split("=",1)
+            assert key in ("NOD_AUTH_TOKEN","NOD_VAULT_KEY","NOD_POSTGRES_PASSWORD")
+            env[key]=value
+        print("PASS: private data unaffected by app-data chmod, simulated native archive metadata restored.",flush=True)
         compose("up","-d","--no-build","--wait","--wait-timeout","180")
         ingress()
         compose("exec","-T","-e","NOD_RESTORE_PROBE=1","server","node","--import","tsx","--input-type=module","-e",PROBE)
-        print("PASS: cold archive restored synthetic credentials, PostgreSQL, server and workspace state.",flush=True)
+        print("PASS: simulated Runtipi archive restored synthetic credentials, PostgreSQL, server and workspace state.",flush=True)
     finally:
         if network_created:
             compose("down","--remove-orphans",check=False)

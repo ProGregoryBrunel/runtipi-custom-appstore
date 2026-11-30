@@ -60,7 +60,8 @@ jobs:
       - name: Validate simulated generated Compose
         run: python3 scripts/check_nod_compose.py
       - name: Run real containers and cold bind-mount restore
-        run: python3 scripts/smoke_nod_runtipi.py
+        run: |
+          sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,PATH env "PATH=$PATH" python3 scripts/smoke_nod_runtipi.py
       # No artifact or registry write unless the owner explicitly approves
       # this exact catalog commit through a repository Actions variable.
       - name: Export only the tested image set

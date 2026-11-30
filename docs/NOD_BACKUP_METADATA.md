@@ -18,3 +18,9 @@ Observed on the target Runtipi v4.12.0 backend (Node 22.23.4, root): synthetic f
 4. Decide whether to use an explicit host wrapper or wait for an upstream fix before enabling catalog / periodic updates. A genuine one-click native lifecycle remains blocked by upstream metadata and permission behavior.
 
 No Hermes change, no VPS change, no new production service, no catalog activation.
+
+## Private layout and full runtime experiment
+
+The revised override moves all five data mounts to an explicitly configured absolute NOD_PRIVATE_DATA_DIR under the per-app private user-config/runtime-data directory. Long bind syntax disables implicit directory creation. The base catalog remains unavailable, and no profile is enabled without an override. The new registry smoke test runs the four already-published images, no rebuild; it models app-data chmod, stops all six services, captures a manifest, reproduces the Runtipi 4.12.0 Node quarantine / cp / tar / extract / cp sequence, repairs the tree, and starts the stack with restored credentials. Mixed-owner directory metadata is tested with a synthetic connected-CLI owner, not a live connected CLI install. This is still a simulation of native archive behavior, not an actual native Runtipi backup/restore. Node 22.23.4 matches the target backend. Runner only; no host wrapper or automatic backups enabled.
+
+The actual host configuration needs root-owned 0700 per-app directories, a private app.env and backup files, a validated absolute data path, initial image-specific ownership/seed, and a guard against start before metadata repair. Do not copy the override to production yet. Native one-click backup/restore/update integration and actual generator still need validation; use no automatic native scheduled backups for Nod until the metadata coordination is solved.

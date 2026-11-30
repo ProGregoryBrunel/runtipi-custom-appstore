@@ -37,7 +37,7 @@ def run():
     with tempfile.TemporaryDirectory(prefix="nod-compose-review-") as tmp:
         path = Path(tmp) / "generated.yml"
         path.write_text(yaml.safe_dump(source))
-        env = dict(os.environ, APP_DATA_DIR=tmp, NOD_PUBLIC_URL="https://nod.example.invalid",
+        env = dict(os.environ, APP_DATA_DIR=tmp+"/app-data", NOD_PRIVATE_DATA_DIR=tmp+"/user-config/runtime-data", NOD_PUBLIC_URL="https://nod.example.invalid",
                    NOD_AUTH_TOKEN="a"*64, NOD_POSTGRES_PASSWORD="b"*64,
                    NOD_VAULT_KEY="A"*43+"=")
         env.pop("COMPOSE_PROFILES", None)
@@ -73,7 +73,13 @@ def run():
                              ("postgres", "/var/lib/postgresql/data"), ("browser", "/data"),
                              ("workspace", "/workspace"), ("workspace", "/home/node")]:
             mounts = [v for v in services[name]["volumes"] if v["target"] == target]
-            assert len(mounts) == 1 and mounts[0]["type"] == "bind" and mounts[0]["source"].startswith(tmp + "/"), (name, target)
+            assert len(mounts) == 1 and mounts[0]["type"] == "bind" and mounts[0]["source"].startswith(tmp + "/user-config/runtime-data/"), (name, target)
+            assert mounts[0]["bind"]["create_host_path"] is False, (name, target)
+        missing = dict(env)
+        missing.pop("NOD_PRIVATE_DATA_DIR")
+        result = subprocess.run(command + ["-f", str(OVERRIDE), "config", "--quiet"],
+                                env=missing, text=True, capture_output=True)
+        assert result.returncode != 0, "Missing private path must fail closed"
         print("PASS: simulated Runtipi network injection, private socket, secret scope, project names, data mount structure; no containers started.")
 
 if __name__ == "__main__":
