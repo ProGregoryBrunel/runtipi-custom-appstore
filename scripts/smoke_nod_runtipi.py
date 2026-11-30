@@ -173,7 +173,27 @@ def run():
             for mount in service.get("volumes",[]):
                 if mount["target"] != "/var/run/docker.sock":
                     assert mount["source"].startswith(str(data)+"/"), name
-                    assert mount["bind"]["create_host_path"] is False, name
+                    assert mount.get("bind", {}).get("create_host_path", False) is False, name
+        # A normalized JSON omission is not proof of enforcement. Deliberately
+        # omit a single prepared bind source in this disposable CI project.
+        missing = data/"postgres-data"
+        held = data/"postgres-data-ci-held"
+        missing.rename(held)
+        try:
+            result = subprocess.run(
+                [*prefix,"run","--rm","--no-deps","--entrypoint","/bin/true","postgres"],
+                env=env,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+            assert result.returncode != 0, "Missing private bind unexpectedly accepted"
+            message = result.stdout + result.stderr
+            assert "bind source path does not exist" in message and str(missing) in message, message
+            assert not missing.exists() and not missing.is_symlink(), "Docker created a private bind source"
+            print("PASS: missing private bind rejected without creating a directory.",flush=True)
+        finally:
+            # Never overwrite a path created unexpectedly. The CI cleanup
+            # removes only this disposable project's directories and containers.
+            if not missing.exists() and not missing.is_symlink():
+                held.rename(missing)
+        compose("rm","-f","-s","postgres")
         compose("up","-d","--no-build","--wait","--wait-timeout","180")
         expected={"server":{"backend","control","outbound","tipi_main_network"},
                   "postgres":{"backend"},"runtime":{"control"},"browser":{"browser"},"workspace-network":{"workspace"}}

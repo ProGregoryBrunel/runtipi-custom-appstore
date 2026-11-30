@@ -74,7 +74,26 @@ def run():
                              ("workspace", "/workspace"), ("workspace", "/home/node")]:
             mounts = [v for v in services[name]["volumes"] if v["target"] == target]
             assert len(mounts) == 1 and mounts[0]["type"] == "bind" and mounts[0]["source"].startswith(tmp + "/user-config/runtime-data/"), (name, target)
-            assert mounts[0]["bind"]["create_host_path"] is False, (name, target)
+            # Compose can omit false-valued create_host_path in normalized JSON.
+            assert mounts[0].get("bind", {}).get("create_host_path", False) is False, (name, target)
+            # Check the literal override too, not just the normalized default.
+            # !override/!reset are Compose-specific tags; inspect only this
+            # local reviewed template without changing its Compose semantics.
+            class OverrideLoader(yaml.SafeLoader):
+                pass
+            def load_override(loader, node):
+                if isinstance(node, yaml.SequenceNode):
+                    return loader.construct_sequence(node, deep=True)
+                if isinstance(node, yaml.MappingNode):
+                    return loader.construct_mapping(node, deep=True)
+                return loader.construct_scalar(node)
+            OverrideLoader.add_constructor("!override", load_override)
+            OverrideLoader.add_constructor("!reset", load_override)
+            declared = yaml.load(OVERRIDE.read_text(), Loader=OverrideLoader)
+            declared_mounts = [v for v in declared["services"][name]["volumes"]
+                               if isinstance(v, dict) and v.get("target") == target]
+            assert len(declared_mounts) == 1
+            assert declared_mounts[0]["bind"]["create_host_path"] is False, (name, target)
         missing = dict(env)
         missing.pop("NOD_PRIVATE_DATA_DIR")
         result = subprocess.run(command + ["-f", str(OVERRIDE), "config", "--quiet"],
