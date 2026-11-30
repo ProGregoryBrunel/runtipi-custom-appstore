@@ -24,6 +24,10 @@ jobs:
       revision: ${{ steps.select.outputs.revision }}
       current: ${{ steps.select.outputs.current }}
       rehearse: ${{ steps.select.outputs.rehearse }}
+      classification: ${{ steps.select.outputs.classification }}
+      upstream_run: ${{ steps.select.outputs.upstream_run }}
+      package_version: ${{ steps.select.outputs.package_version }}
+      publish: ${{ steps.gate.outputs.publish }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -34,11 +38,34 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/select_nod_candidate.py
+      - name: Evaluate explicit publication gates
+        id: gate
+        env:
+          CLASSIFICATION: ${{ steps.select.outputs.classification }}
+          CANDIDATE: ${{ steps.select.outputs.revision }}
+          ENABLE: ${{ vars.NOD_ENABLE_PUBLICATION }}
+          APPROVED: ${{ vars.NOD_APPROVED_CANDIDATE_REVISION }}
+        run: |
+          python3 - <<'PY'
+          import os,json,re
+          from pathlib import Path
+          e=os.environ
+          enabled=(e["GITHUB_REF"]=="refs/heads/main" and e["ENABLE"]=="true"
+                   and json.loads(Path("apps/nod/config.json").read_text())["available"] is True
+                   and re.fullmatch(r"[a-f0-9]{40}",e["CANDIDATE"])
+                   and (e["CLASSIFICATION"]=="candidate" or
+                        (e["CLASSIFICATION"]=="review_sensitive" and e["APPROVED"]==e["CANDIDATE"])))
+          with open(e["GITHUB_OUTPUT"],"a") as out:
+              out.write("publish="+str(bool(enabled)).lower()+"\n")
+          print("Publication authorized by explicit gates:",bool(enabled))
+          PY
   rehearse:
     needs: discover
     if: needs.discover.outputs.rehearse == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      checksum: ${{ steps.export.outputs.checksum }}
     env:
       NOD_CANDIDATE_REVISION: ${{ needs.discover.outputs.revision }}
       NOD_USE_REGISTRY: '1'
@@ -102,6 +129,171 @@ jobs:
       - name: Rehearse current archive restore and candidate upgrade
         run: |
           sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT,NOD_USE_REGISTRY,NOD_CANDIDATE_REVISION,PATH env "PATH=$PATH" python3 scripts/smoke_nod_runtipi.py
-      - name: Report qualification only
+      - name: Export only the tested candidate image identities
+        if: needs.discover.outputs.publish == 'true'
+        id: export
+        shell: bash
         run: |
-          echo 'Candidate integration and synthetic upgrade rehearsal completed. No packages or catalog published.' >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/nod-release"
+          cd "$RUNNER_TEMP/nod-release"
+          refs=()
+          for service in server browser workspace runtime; do
+            ref="nod-$service:$NOD_CANDIDATE_REVISION"
+            refs+=("$ref")
+            docker image inspect --format '{{.Id}}' "$ref" >> image-ids.txt
+          done
+          docker save "${refs[@]}" | gzip -1 > images.tar.gz
+          sha256sum images.tar.gz image-ids.txt > checksums.sha256
+          echo "checksum=$(sha256sum checksums.sha256 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Transfer validated images
+        if: needs.discover.outputs.publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nod-tested-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nod-release/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Report qualification
+        run: |
+          echo 'Candidate integration and synthetic upgrade rehearsal completed.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    needs: [discover, rehearse]
+    if: github.ref == 'refs/heads/main' && needs.discover.outputs.publish == 'true' && needs.rehearse.result == 'success' && needs.rehearse.outputs.checksum != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      images: ${{ steps.push.outputs.images }}
+    env:
+      REV: ${{ needs.discover.outputs.revision }}
+      CHECKSUM: ${{ needs.rehearse.outputs.checksum }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nod-tested-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nod-release/
+      - name: Verify tested image identities without running upstream code
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/nod-release"
+          [[ "$CHECKSUM" =~ ^[a-f0-9]{64}$ && "$REV" =~ ^[a-f0-9]{40}$ ]]
+          echo "$CHECKSUM  checksums.sha256" | sha256sum -c -
+          sha256sum -c checksums.sha256
+          docker load -i images.tar.gz
+          for service in server browser workspace runtime; do
+            ref="nod-$service:$REV"
+            docker image inspect --format '{{.Id}}' "$ref"
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$ref")" = "$REV"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")" = linux/amd64
+          done > actual-ids.txt
+          cmp image-ids.txt actual-ids.txt
+      - name: Publish the tested image set
+        id: push
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$REV-$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          cd "$RUNNER_TEMP/nod-release"
+          for service in server browser workspace runtime; do
+            ref="ghcr.io/progregorybrunel/nod-$service:$tag"
+            docker tag "nod-$service:$REV" "$ref"
+            docker push "$ref"
+            digest="$(docker buildx imagetools inspect "$ref" | awk '/^Digest:/ {print $2; exit}')"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s %s@%s\n' "$service" "$ref" "$digest" >> refs.txt
+          done
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          images=dict(line.split() for line in Path("refs.txt").read_text().splitlines())
+          assert set(images)=={"server","browser","workspace","runtime"}
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+              out.write("images="+json.dumps(images,separators=(",",":"))+"\n")
+          PY
+
+  verify_public:
+    needs: [discover, rehearse, publish]
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      REV: ${{ needs.discover.outputs.revision }}
+      IMAGES: ${{ needs.publish.outputs.images }}
+      CHECKSUM: ${{ needs.rehearse.outputs.checksum }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: nod-tested-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nod-release/
+      - name: Pull public digest references and verify tested image IDs
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/nod-release"
+          echo "$CHECKSUM  checksums.sha256" | sha256sum -c -
+          grep '  image-ids.txt
+ checksums.sha256 | sha256sum -c -
+          python3 - <<'PY'
+          import json,os,re,subprocess
+          from pathlib import Path
+          images=json.loads(os.environ["IMAGES"])
+          assert set(images)=={"server","browser","workspace","runtime"}
+          tag="-".join(os.environ[x] for x in ("REV","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT"))
+          expected=Path("image-ids.txt").read_text().splitlines()
+          actual=[]
+          for name in ("server","browser","workspace","runtime"):
+              ref=images[name]
+              assert re.fullmatch(r"ghcr\.io/progregorybrunel/nod-"+name+":"+tag+r"@sha256:[a-f0-9]{64}",ref)
+              subprocess.run(["docker","pull","--platform","linux/amd64",ref],check=True)
+              obj=json.loads(subprocess.check_output(["docker","image","inspect",ref]))[0]
+              assert obj["Config"]["Labels"]["org.opencontainers.image.revision"]==os.environ["REV"]
+              assert (obj["Os"],obj["Architecture"])==("linux","amd64")
+              actual.append(obj["Id"])
+          assert actual==expected
+          PY
+
+  promote:
+    needs: [discover, rehearse, publish, verify_public]
+    if: github.ref == 'refs/heads/main' && needs.discover.outputs.publish == 'true' && needs.verify_public.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      CURRENT: ${{ needs.discover.outputs.current }}
+      REV: ${{ needs.discover.outputs.revision }}
+      VERSION: ${{ needs.discover.outputs.package_version }}
+      UPSTREAM_RUN: ${{ needs.discover.outputs.upstream_run }}
+      IMAGES: ${{ needs.publish.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - name: Prepare exactly the verified catalog update
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests -p test_nod_promotion.py -v
+          printf '%s\n' "$IMAGES" > "$RUNNER_TEMP/nod-images.json"
+          python3 scripts/prepare_nod_update.py --current "$CURRENT" --revision "$REV" \
+            --version "$VERSION" --upstream-run "$UPSTREAM_RUN" --run-id "$GITHUB_RUN_ID" \
+            --attempt "$GITHUB_RUN_ATTEMPT" --catalog-commit "$GITHUB_SHA" --images "$RUNNER_TEMP/nod-images.json" --apply
+          git diff --check
+          expected="$(printf '%s\n' apps/nod/config.json apps/nod/docker-compose.yml apps/nod/image-lock.json apps/nod/metadata/description.md | LC_ALL=C sort)"
+          test "$(git diff --name-only | LC_ALL=C sort)" = "$expected"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- apps/nod/config.json apps/nod/docker-compose.yml apps/nod/image-lock.json apps/nod/metadata/description.md
+          git commit -m "chore(nod): publish validated revision $REV"
+          git push origin HEAD:main

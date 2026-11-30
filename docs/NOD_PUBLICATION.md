@@ -1,0 +1,10 @@
+# Nod publication gate (not activated)
+
+The qualification workflow now includes a gated, separated publisher, anonymous registry verifier and catalog-only promotion. All jobs with write privileges require main, a successful qualification, and explicit publication authorization. On the draft branch these jobs are skipped. The catalog is still unavailable.
+
+Requirements before activation:
+- Native lifecycle recipe and effective Runtipi generator verified; approval to merge and enable app.
+- NOD_ENABLE_CANDIDATE_CI=true and NOD_ENABLE_PUBLICATION=true on main. Both default to disabled. Catalog must be available. Sensitive changes additionally require NOD_APPROVED_CANDIDATE_REVISION to equal the exact reviewed upstream SHA; contract changes remain blocked. Approval of a candidate does not approve any future candidate.
+- Build/test with read-only permissions. Export the exact four locally tested images, checksum archive and ordered image IDs, transfer for one day. Separate packages-write job loads but does not execute images or upstream code. Tags include revision, catalog commit, run ID and attempt. Separate read-only job verifies public pulls and image IDs match. Only then a contents-write job changes four catalog files with an exact-head check and non-force push.
+- The catalog script validates refs, increments tipi_version once, uses actual upstream package version and preserves availability and other config fields. It replaces only image refs and NOD_APP_VERSION in Compose. No deployment, no VPS access, no changes to Hermes.
+- Current branch tests cover catalog promotion offline, including stale catalog, wrong tags, missing digests and unexpected image occurrences. Actual privileged publication jobs are not exercised until gates are explicitly enabled. If a later promotion fails after image publication, immutable images may remain in GHCR; no automatic deletion. Concurrent main changes cause the catalog push to fail. Do not enable the schedule yet: native update/rollback and lifecycle still need acceptance. Repeated failed or blocked candidate builds may consume CI resources.
