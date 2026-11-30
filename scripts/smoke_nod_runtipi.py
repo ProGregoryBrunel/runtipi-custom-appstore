@@ -5,6 +5,7 @@ Runs only on a disposable GitHub-hosted runner. Never run on production.
 import base64
 import shutil
 import stat
+import re
 import json
 import os
 from pathlib import Path
@@ -17,7 +18,7 @@ from nod_backup_metadata import capture, restore, serialize
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "apps/nod"
-REV = "cccefbd5f0b756a5d37640f5bb79c539aeaad4ee"
+REV = json.loads((APP/"image-lock.json").read_text())["upstream_revision"]
 PROBE = r"""
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -105,6 +106,9 @@ def run():
     source = yaml.safe_load((APP/"docker-compose.yml").read_text())
     source.pop("x-runtipi")
     use_registry = os.environ.get("NOD_USE_REGISTRY") == "1"
+    candidate = os.environ.get("NOD_CANDIDATE_REVISION", "")
+    if candidate:
+        assert use_registry and re.fullmatch(r"[a-f0-9]{40}", candidate) and candidate != REV
     images = {}
     injected = project+"_network"
     source["networks"][injected] = {}
@@ -283,6 +287,43 @@ def run():
         ingress()
         compose("exec","-T","-e","NOD_RESTORE_PROBE=1","server","node","--import","tsx","--input-type=module","-e",PROBE)
         print("PASS: simulated Runtipi archive restored synthetic credentials, PostgreSQL, server and workspace state.",flush=True)
+        if candidate:
+            # Upgrade the same restored synthetic datasets in place. No catalog
+            # edits, no production data, no replacement of the PostgreSQL image.
+            compose("down","--remove-orphans")
+            for service in source["services"].values():
+                image=service["image"]
+                if image.startswith("ghcr.io/progregorybrunel/nod-"):
+                    name=image.split("/")[-1].split(":")[0]
+                    target=name+":"+candidate
+                    obj=json.loads(cmd("docker","image","inspect",target,capture=True))[0]
+                    assert obj["Config"]["Labels"]["org.opencontainers.image.revision"]==candidate
+                    assert (obj["Os"],obj["Architecture"])==("linux","amd64")
+                    service["image"]=target
+                    images[name]=target
+            source["services"]["server"]["environment"]["NOD_APP_VERSION"]=candidate
+            generated.write_text(yaml.safe_dump(source))
+            upgraded=json.loads(compose("config","--format","json",capture=True))
+            assert set(upgraded["services"])==set(effective["services"])
+            compose("up","-d","--no-build","--wait","--wait-timeout","180")
+            ingress()
+            compose("exec","-T","-e","NOD_RESTORE_PROBE=1","server","node","--import","tsx","--input-type=module","-e",PROBE)
+            for name in upgraded["services"]:
+                obj=inspect(name)
+                assert not obj["HostConfig"]["PortBindings"] and not obj["HostConfig"]["Privileged"],name
+                assert len([m for m in obj["Mounts"] if m["Destination"]=="/var/run/docker.sock"])==(1 if name=="runtime" else 0),name
+                if name in expected:
+                    assert set(obj["NetworkSettings"]["Networks"])=={upgraded["networks"][n]["name"] for n in expected[name]},name
+            for target,port in (("runtime","2375"),("postgres","5432")):
+                obj=inspect(target)
+                ip=next(iter(obj["NetworkSettings"]["Networks"].values()))["IPAddress"]
+                for service in ("browser","workspace"):
+                    exec_node(service,BLOCKED,ip,port)
+            assert (connected/"probe").read_text()=="synthetic mixed owner"
+            assert connected.stat().st_uid==20001 and connected.stat().st_gid==1002
+            assert connected.stat().st_mode & 0o777==0o700
+            print("PASS: candidate upgrade retained database, workspace, credentials and mixed ownership.",flush=True)
+
     finally:
         if network_created:
             compose("down","--remove-orphans",check=False)

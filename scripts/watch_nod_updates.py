@@ -29,7 +29,7 @@ def eligible(run):
             run.get("status")=="completed" and run.get("conclusion")=="success" and
             isinstance(run.get("head_sha"),str) and SHA.fullmatch(run["head_sha"]))
 
-def main():
+def select():
     lock = json.loads((ROOT/"apps/nod/image-lock.json").read_text())
     current = lock["upstream_revision"]
     assert SHA.fullmatch(current) and lock["upstream_workflow_id"]==WORKFLOW
@@ -49,6 +49,13 @@ def main():
     state={"identical":"current","ahead":"candidate","behind":"older","diverged":"review_required"}.get(relation,"review_required")
     result={"current":current,"candidate":revision,"upstream_run":run_id,"state":state,
             "upstream_url":f"https://github.com/n8n-io/nod/actions/runs/{run_id}"}
+    return result
+
+def main():
+    result=select()
+    current=result["current"]
+    revision=result["candidate"]
+    state=result["state"]
     print(json.dumps(result,indent=2))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as summary:
