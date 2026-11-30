@@ -24,7 +24,7 @@ services:
       - hermes-agent-src-v0235:/opt/hermes
 
   hermes-webui:
-    image: ghcr.io/nesquena/hermes-webui:0.52.735@sha256:1c7b6a10f1fedd094cf53d1f36c8e96fb4e68107bfc3ca4064c9783af1c0978b
+    image: ghcr.io/nesquena/hermes-webui:0.52.753@sha256:9f140cc45748a08e80aa644a9fab1f0ee4b51f69798281295a4523795a535a57
     depends_on:
       - hermes-agent
     environment:
