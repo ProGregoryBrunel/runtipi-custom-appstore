@@ -11,43 +11,43 @@
   "categories": [
     "ai"
   ],
-  "description": "Nod 0.1.0 (cccefbd), controlled integration test. Requires prepared host and reviewed private Compose override. Not production-ready.",
-  "short_desc": "Self-hosted personal AI agent",
+  "description": "Nod 0.1.0 (cccefbd), agent IA personnel auto-hébergé de n8n Labs. Intégration Runtipi en cours de validation.",
+  "short_desc": "Agent IA personnel auto-hébergé",
   "author": "n8n Labs",
   "source": "https://github.com/n8n-io/nod",
   "website": "https://nod.n8n.io/",
   "form_fields": [
     {
       "type": "text",
-      "label": "Nod public origin (HTTPS, no trailing slash)",
+      "label": "Adresse HTTPS de Nod (sans barre oblique finale)",
       "required": true,
       "env_variable": "NOD_PUBLIC_URL",
       "regex": "^https://[A-Za-z0-9.-]+$",
-      "hint": "Must match the actual Traefik HTTPS origin."
+      "hint": "Doit correspondre au domaine HTTPS configuré dans Traefik."
     },
     {
       "type": "password",
-      "label": "Nod authentication token",
+      "label": "Jeton d’authentification Nod",
       "required": true,
       "env_variable": "NOD_AUTH_TOKEN",
       "regex": "^[a-f0-9]{64}$",
-      "hint": "Generate 32 random bytes as hexadecimal; keep private."
+      "hint": "Générer 32 octets aléatoires en hexadécimal. Garder cette valeur confidentielle."
     },
     {
       "type": "password",
-      "label": "Nod vault key",
+      "label": "Clé de chiffrement du coffre Nod",
       "required": true,
       "env_variable": "NOD_VAULT_KEY",
       "regex": "^[A-Za-z0-9+/]{43}=$",
-      "hint": "Generate 32 random bytes as standard base64; preserve for restore."
+      "hint": "Générer 32 octets aléatoires en base64 standard. Conserver cette clé pour les restaurations."
     },
     {
       "type": "password",
-      "label": "Dedicated PostgreSQL password",
+      "label": "Mot de passe PostgreSQL dédié",
       "required": true,
       "env_variable": "NOD_POSTGRES_PASSWORD",
       "regex": "^[a-f0-9]{64}$",
-      "hint": "Generate a distinct 32-byte hexadecimal password; preserve across updates."
+      "hint": "Générer un mot de passe distinct de 32 octets aléatoires en hexadécimal. Le conserver lors des mises à jour."
     }
   ],
   "supported_architectures": [

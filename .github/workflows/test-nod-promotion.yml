@@ -1,7 +1,7 @@
 name: Nod - validation de la promotion du catalogue
 on:
   push:
-    branches: [nod-integration]
+    branches: [nod-integration, main]
     paths:
       - 'scripts/prepare_nod_update.py'
       - 'tests/test_nod_promotion.py'

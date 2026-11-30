@@ -27,6 +27,8 @@ class PromotionTests(unittest.TestCase):
     def test_exact_promotion(self):
         result=prepare(self.app,**self.kw)
         self.assertEqual(len(result),4)
+        self.assertIn("Agent IA personnel",result[self.app/"metadata/description.md"])
+        self.assertIn("agent IA personnel",json.loads(result[self.app/"config.json"])["description"])
         new=json.loads(result[self.app/"config.json"])
         self.assertEqual(new["tipi_version"],self.config["tipi_version"]+1)
         self.assertEqual(new["available"],self.config["available"])

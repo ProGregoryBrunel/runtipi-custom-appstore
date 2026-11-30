@@ -44,20 +44,23 @@ def prepare(app, *, current, revision, version, upstream_run, run_id, attempt, c
     compose=compose.replace(old_version,'NOD_APP_VERSION: "'+revision+'"')
     config["version"]=version
     config["tipi_version"]+=1
-    config["description"]=f"Nod {version} ({revision[:7]}), experimental self-hosted personal AI agent by n8n Labs."
+    config["description"]=f"Nod {version} ({revision[:7]}), agent IA personnel expérimental auto-hébergé de n8n Labs."
     config["updated_at"]=int(time.time()*1000)
     lock["upstream_revision"]=revision
     lock["upstream_package_version"]=version
     lock["upstream_validated_run_id"]=upstream_run
     lock["publication"]={"run_id":run_id,"attempt":attempt,"catalog_commit":catalog_commit}
     lock["images"]=images
-    text="# Nod\n\nExperimental personal AI agent from n8n Labs, self-hosted independently of n8n and Hermes.\n\n"
+    text="# Nod\n\nAgent IA personnel expérimental développé par n8n Labs, auto-hébergé indépendamment de n8n et de Hermes.\n\n"
+    text+="## Fonctionnalités\n\n- Interface web de l'agent.\n- Espace de travail dédié et exécution de commandes.\n- Navigateur isolé.\n- Base PostgreSQL dédiée et coffre de secrets.\n\n"
     if not config["available"]:
-        text+="**Not installable yet.** Catalog availability remains disabled.\n\n"
-    text+=f"Upstream: [{revision[:7]}](https://github.com/n8n-io/nod/tree/{revision}) ({version}).\n\n"
-    text+=f"[Official AMD64 self-host build](https://github.com/n8n-io/nod/actions/runs/{upstream_run}).\n\n"
-    text+=f"[Local qualification, synthetic upgrade rehearsal and publication]({REPO}/actions/runs/{run_id}/attempts/{attempt}).\n\n"
-    text+="Keep the reviewed private network and storage override. Use the coordinated native backup and update procedure; do not assume a native one-click update is safe. Keep all credentials private.\n"
+        text+="**Installation indisponible.** Le catalogue reste désactivé.\n\n"
+    text+="## Version et validation\n\n"
+    text+=f"Révision : [{revision[:7]}](https://github.com/n8n-io/nod/tree/{revision}) ({version}).\n\n"
+    text+=f"[Construction officielle AMD64](https://github.com/n8n-io/nod/actions/runs/{upstream_run}).\n\n"
+    text+=f"[Qualification, simulation de mise à jour et publication]({REPO}/actions/runs/{run_id}/attempts/{attempt}).\n\n"
+    text+="## Sécurité et maintenance\n\nConserver la surcharge Compose privée validée. Utiliser la procédure coordonnée de sauvegarde et de mise à jour ; ne pas supposer que la mise à jour native en un clic est sûre. Garder les identifiants confidentiels.\n\n"
+    text+="[Documentation officielle](https://nod.n8n.io/) · [Code source](https://github.com/n8n-io/nod)\n"
     return {app/"config.json":json.dumps(config,indent=2)+"\n",
             app/"image-lock.json":json.dumps(lock,indent=2)+"\n",
             app/"docker-compose.yml":compose,desc:text}

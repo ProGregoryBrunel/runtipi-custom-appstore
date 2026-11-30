@@ -1,11 +1,32 @@
-# Nod (controlled installation test)
+# Nod
 
-Experimental personal AI agent from n8n Labs, self-hosted independently of n8n and Hermes.
+Nod est un agent IA personnel expérimental développé par n8n Labs. Cette version est auto-hébergée sur votre serveur, indépendamment de n8n et de Hermes.
 
-**Controlled installation test only. Do not install on an unprepared host.** The six services in the catalog are disabled by default. Installation requires the reviewed host-specific temporary hold override, prepared private paths and subsequent validation of the actual generated Compose before enabling the real services. Do not enable the profile manually or use the standard backup, restore or update buttons yet. Native lifecycle acceptance and automatic publication remain pending.
+## Fonctionnalités
 
-Upstream source: [n8n-io/nod](https://github.com/n8n-io/nod/tree/cccefbd5f0b756a5d37640f5bb79c539aeaad4ee). Native build and hosting checks passed in [GitHub Actions](https://github.com/ProGregoryBrunel/runtipi-custom-appstore/actions/runs/46441769246). This is not a validation of the Runtipi adaptation.
+- Interface web pour interagir avec l'agent et configurer ses accès.
+- Espace de travail dédié pour manipuler des fichiers et exécuter des commandes.
+- Navigateur isolé pour les tâches web.
+- Base de données PostgreSQL dédiée et coffre de secrets.
 
-The four public GHCR images were published after the integration and cold restore checks passed in [run 46450368415, attempt 2](https://github.com/ProGregoryBrunel/runtipi-custom-appstore/actions/runs/46450368415/attempts/2). The manifest access check also passed from the target VPS. Actual native Runtipi backup and restore remain untested.
+L'intégration utilise six services Docker et des répertoires persistants privés. L'accès HTTPS passe par le reverse proxy Runtipi.
 
-No provider credentials belong in the repository. Keep the token, vault key and database password private and retain them across updates.
+## État de l'intégration
+
+**Installation de recette uniquement.** Ne pas installer sur un serveur non préparé. Les services du catalogue sont désactivés par défaut. L'installation nécessite la surcharge Compose temporaire de recette, les répertoires privés et la validation du Compose généré avant activation des services réels.
+
+Ne pas activer manuellement le profil Docker ni utiliser les boutons standard de sauvegarde, restauration ou mise à jour avant validation du cycle de vie natif. La publication automatique reste désactivée.
+
+## Version et validation
+
+- Version : 0.1.0, révision [cccefbd](https://github.com/n8n-io/nod/tree/cccefbd5f0b756a5d37640f5bb79c539aeaad4ee).
+- [Construction et tests officiels](https://github.com/ProGregoryBrunel/runtipi-custom-appstore/actions/runs/46441769246).
+- [Qualification et publication des images Docker](https://github.com/ProGregoryBrunel/runtipi-custom-appstore/actions/runs/46450368415/attempts/2).
+
+Les images ont été validées en CI. Les sauvegardes et restaurations natives de Runtipi restent à tester sur le serveur.
+
+## Sécurité
+
+Conserver le jeton d'authentification, la clé de chiffrement et le mot de passe PostgreSQL dans un gestionnaire de mots de passe. Ne jamais publier ces secrets dans GitHub.
+
+[Documentation officielle](https://nod.n8n.io/) · [Code source](https://github.com/n8n-io/nod)
