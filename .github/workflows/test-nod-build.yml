@@ -1,0 +1,75 @@
+name: Nod - validation initiale des images
+
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - '.github/workflows/test-nod-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nod-initial-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-build:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NOD_IMAGE_TAG: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+    steps:
+      - name: Checkout pinned upstream source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: n8n-io/nod
+          ref: cccefbd5f0b756a5d37640f5bb79c539aeaad4ee
+          persist-credentials: false
+
+      - name: Set up Node.js for the upstream hosting check
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.21.0'
+
+      - name: Verify source and runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$NOD_IMAGE_TAG"
+          test "$(uname -m)" = x86_64
+          docker version
+          docker compose version
+          docker buildx version
+          df -h / /var/lib/docker
+
+      - name: Build native AMD64 images
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in server browser workspace; do
+            case "$service" in
+              server) file=deployment/self-host/Dockerfile ;;
+              browser) file=Dockerfile.browser ;;
+              workspace) file=Dockerfile.workspace ;;
+            esac
+            docker buildx build --load --platform linux/amd64 \
+              --file "$file" \
+              --tag "nod-$service:$NOD_IMAGE_TAG" \
+              --label "org.opencontainers.image.revision=$NOD_IMAGE_TAG" .
+            revision="$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "nod-$service:$NOD_IMAGE_TAG")"
+            test "$revision" = "$NOD_IMAGE_TAG"
+            df -h / /var/lib/docker
+          done
+
+      - name: Run upstream native hosting checks with synthetic data
+        run: node deployment/self-host/check.mjs
+
+      - name: Report local image identities and remaining disk
+        if: always()
+        shell: bash
+        run: |
+          docker image ls --filter 'reference=nod-*' --digests
+          df -h / /var/lib/docker
