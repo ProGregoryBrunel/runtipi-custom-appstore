@@ -1,0 +1,22 @@
+name: Nod - orchestration des sauvegardes natives
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - 'scripts/nod_runtipi_lifecycle.py'
+      - 'scripts/nod_backup_metadata.py'
+      - 'tests/test_nod_runtipi_lifecycle.py'
+      - '.github/workflows/test-nod-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test native operation sequencing and recovery failure paths
+        run: sudo python3 -m unittest discover -s tests -p test_nod_runtipi_lifecycle.py -v
