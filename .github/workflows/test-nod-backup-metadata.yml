@@ -1,0 +1,26 @@
+name: Nod - preservation des metadonnees de sauvegarde
+on:
+  push:
+    branches: [nod-integration]
+    paths:
+      - 'scripts/nod_backup_metadata.py'
+      - 'tests/test_nod_backup_metadata.py'
+      - '.github/workflows/test-nod-backup-metadata.yml'
+permissions:
+  contents: read
+jobs:
+  metadata:
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && github.ref == 'refs/heads/nod-integration'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22.23.4'
+      - name: Simulate quarantine, tar archive and restore with mixed owners
+        run: |
+          node --version
+          sudo --preserve-env=PATH env "PATH=$PATH" python3 -m unittest discover -s tests -p test_nod_backup_metadata.py -v
