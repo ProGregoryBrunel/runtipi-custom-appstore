@@ -6,13 +6,13 @@
   "no_gui": false,
   "dynamic_config": true,
   "port": 4310,
-  "tipi_version": 1,
+  "tipi_version": 2,
   "version": "0.1.0",
   "categories": [
     "ai"
   ],
-  "description": "Nod 0.1.0 (cccefbd), agent IA personnel auto-hébergé de n8n Labs. Intégration Runtipi en cours de validation.",
-  "short_desc": "Agent IA personnel auto-hébergé",
+  "description": "Nod 0.1.0 (651f0bb), agent IA personnel exp\u00e9rimental auto-h\u00e9berg\u00e9 de n8n Labs.",
+  "short_desc": "Agent IA personnel auto-h\u00e9berg\u00e9",
   "author": "n8n Labs",
   "source": "https://github.com/n8n-io/nod",
   "website": "https://nod.n8n.io/",
@@ -23,35 +23,36 @@
       "required": true,
       "env_variable": "NOD_PUBLIC_URL",
       "regex": "^https://[A-Za-z0-9.-]+$",
-      "hint": "Doit correspondre au domaine HTTPS configuré dans Traefik."
+      "hint": "Doit correspondre au domaine HTTPS configur\u00e9 dans Traefik."
     },
     {
       "type": "password",
-      "label": "Jeton d’authentification Nod",
+      "label": "Jeton d\u2019authentification Nod",
       "required": true,
       "env_variable": "NOD_AUTH_TOKEN",
       "regex": "^[a-f0-9]{64}$",
-      "hint": "Générer 32 octets aléatoires en hexadécimal. Garder cette valeur confidentielle."
+      "hint": "G\u00e9n\u00e9rer 32 octets al\u00e9atoires en hexad\u00e9cimal. Garder cette valeur confidentielle."
     },
     {
       "type": "password",
-      "label": "Clé de chiffrement du coffre Nod",
+      "label": "Cl\u00e9 de chiffrement du coffre Nod",
       "required": true,
       "env_variable": "NOD_VAULT_KEY",
       "regex": "^[A-Za-z0-9+/]{43}=$",
-      "hint": "Générer 32 octets aléatoires en base64 standard. Conserver cette clé pour les restaurations."
+      "hint": "G\u00e9n\u00e9rer 32 octets al\u00e9atoires en base64 standard. Conserver cette cl\u00e9 pour les restaurations."
     },
     {
       "type": "password",
-      "label": "Mot de passe PostgreSQL dédié",
+      "label": "Mot de passe PostgreSQL d\u00e9di\u00e9",
       "required": true,
       "env_variable": "NOD_POSTGRES_PASSWORD",
       "regex": "^[a-f0-9]{64}$",
-      "hint": "Générer un mot de passe distinct de 32 octets aléatoires en hexadécimal. Le conserver lors des mises à jour."
+      "hint": "G\u00e9n\u00e9rer un mot de passe distinct de 32 octets al\u00e9atoires en hexad\u00e9cimal. Le conserver lors des mises \u00e0 jour."
     }
   ],
   "supported_architectures": [
     "amd64"
   ],
-  "min_tipi_version": "4.12.0"
+  "min_tipi_version": "4.12.0",
+  "updated_at": 1796094951919
 }

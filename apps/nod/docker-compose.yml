@@ -3,7 +3,7 @@
 # user-config override and prepared private directories.
 services:
   server:
-    image: ghcr.io/progregorybrunel/nod-server:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:4e2121b8fc3088939f4a4b4709717d53b0a71ec2731520595a295911418ed491
+    image: ghcr.io/progregorybrunel/nod-server:651f0bb12ef4a7f8da6a7439019aa3f77a289798-6714b82b85d07f1aae99143ad0953abc62bcf2f9-46565294628-1@sha256:3952fb805fec8f814883c8e3ae567f4561ebbed769bfb29167fc38c627ca1c70
     profiles: [nod-isolation-required]
     restart: unless-stopped
     init: true
@@ -20,7 +20,7 @@ services:
       DOCKER_HOST: tcp://runtime:2375
       WORKSPACE_CONTAINER: nod-workspace-${COMPOSE_PROJECT_NAME}
       BROWSER_CONTAINER: nod-browser-${COMPOSE_PROJECT_NAME}
-      NOD_APP_VERSION: "cccefbd5f0b756a5d37640f5bb79c539aeaad4ee"
+      NOD_APP_VERSION: "651f0bb12ef4a7f8da6a7439019aa3f77a289798"
       NOD_ANALYTICS_ENABLED: "false"
       NOD_FEEDBACK_ENABLED: "false"
     volumes:
@@ -65,7 +65,7 @@ services:
       timeout: 3s
       retries: 30
   runtime:
-    image: ghcr.io/progregorybrunel/nod-runtime:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:554494a0a37cd713d4b69147489ea0854ea1cd9713a5857fb2ec6dc42ec78e2d
+    image: ghcr.io/progregorybrunel/nod-runtime:651f0bb12ef4a7f8da6a7439019aa3f77a289798-6714b82b85d07f1aae99143ad0953abc62bcf2f9-46565294628-1@sha256:8b38a122d1f35427ab9b4dfc4b350c7b4475d0bf9ff7373b6b671fd20d162402
     profiles: [nod-isolation-required]
     restart: unless-stopped
     init: true
@@ -81,7 +81,7 @@ services:
     pids_limit: 64
     mem_limit: 128m
   browser:
-    image: ghcr.io/progregorybrunel/nod-browser:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:960bee5217a7bc1896088ce10cd232da748ea25717067b1144a38b1fe13191ad
+    image: ghcr.io/progregorybrunel/nod-browser:651f0bb12ef4a7f8da6a7439019aa3f77a289798-6714b82b85d07f1aae99143ad0953abc62bcf2f9-46565294628-1@sha256:cda333464ee72fb50627644d2d18c4930d5d79c31acf6dd68b9f2c356daf027e
     profiles: [nod-isolation-required]
     container_name: nod-browser-${COMPOSE_PROJECT_NAME}
     hostname: nod-browser
@@ -105,7 +105,7 @@ services:
       timeout: 3s
       retries: 30
   workspace:
-    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:752dd5099a0ddfab7c001d59d2477311fee5c65f9bbdaa5211db25d10d9e6069
+    image: ghcr.io/progregorybrunel/nod-workspace:651f0bb12ef4a7f8da6a7439019aa3f77a289798-6714b82b85d07f1aae99143ad0953abc62bcf2f9-46565294628-1@sha256:b0abb5d0ace649d4074ebd9cb6016569a20fb1a2c0fa691cf287295aa82cde7a
     profiles: [nod-isolation-required]
     container_name: nod-workspace-${COMPOSE_PROJECT_NAME}
     restart: unless-stopped
@@ -122,7 +122,7 @@ services:
       workspace-network: {condition: service_healthy, restart: true}
     command: ['sleep', 'infinity']
   workspace-network:
-    image: ghcr.io/progregorybrunel/nod-workspace:cccefbd5f0b756a5d37640f5bb79c539aeaad4ee-a3d80a165c6d66d06efecff67edd71d7b0987924-2@sha256:752dd5099a0ddfab7c001d59d2477311fee5c65f9bbdaa5211db25d10d9e6069
+    image: ghcr.io/progregorybrunel/nod-workspace:651f0bb12ef4a7f8da6a7439019aa3f77a289798-6714b82b85d07f1aae99143ad0953abc62bcf2f9-46565294628-1@sha256:b0abb5d0ace649d4074ebd9cb6016569a20fb1a2c0fa691cf287295aa82cde7a
     profiles: [nod-isolation-required]
     dns: [1.1.1.1, 8.8.8.8]
     user: root
