@@ -85,7 +85,7 @@ def run():
     assert os.environ.get("GITHUB_ACTIONS") == "true"
     assert os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
     assert os.geteuid() == 0, "Disposable CI runner only; numeric ownership requires root"
-    assert json.loads((APP/"config.json").read_text())["available"] is False
+    assert type(json.loads((APP/"config.json").read_text())["available"]) is bool
     suffix = uuid.uuid4().hex[:12]
     project = "nod-ci-"+suffix
     proxy_net = project+"-ingress"
@@ -105,6 +105,9 @@ def run():
         return result.stdout.strip() if capture else result
     source = yaml.safe_load((APP/"docker-compose.yml").read_text())
     source.pop("x-runtipi")
+    assert len(source["services"]) == 6
+    assert all(s.get("profiles") == ["nod-isolation-required"] for s in source["services"].values())
+    assert "volumes" not in source["services"]["runtime"]
     use_registry = os.environ.get("NOD_USE_REGISTRY") == "1"
     candidate = os.environ.get("NOD_CANDIDATE_REVISION", "")
     if candidate:

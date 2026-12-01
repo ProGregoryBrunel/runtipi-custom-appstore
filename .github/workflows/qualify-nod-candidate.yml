@@ -7,6 +7,11 @@ on:
       - 'scripts/select_nod_candidate.py'
       - 'tests/test_nod_candidate.py'
   workflow_dispatch:
+    inputs:
+      approved_revision:
+        description: 'SHA exacte à publier après qualification (vide = test uniquement)'
+        required: false
+        type: string
   schedule:
     - cron: '29 */6 * * *'
 permissions:
@@ -17,7 +22,7 @@ concurrency:
 jobs:
   discover:
     # Main scheduling remains opt-in until native lifecycle acceptance.
-    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && (github.ref == 'refs/heads/nod-integration' || (github.ref == 'refs/heads/main' && vars.NOD_ENABLE_CANDIDATE_CI == 'true'))
+    if: github.repository == 'ProGregoryBrunel/runtipi-custom-appstore' && (github.ref == 'refs/heads/nod-integration' || (github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.NOD_ENABLE_CANDIDATE_CI == 'true')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -45,16 +50,26 @@ jobs:
           CANDIDATE: ${{ steps.select.outputs.revision }}
           ENABLE: ${{ vars.NOD_ENABLE_PUBLICATION }}
           APPROVED: ${{ vars.NOD_APPROVED_CANDIDATE_REVISION }}
+          MANUAL_APPROVAL: ${{ inputs.approved_revision }}
         run: |
           python3 - <<'PY'
           import os,json,re
           from pathlib import Path
           e=os.environ
-          enabled=(e["GITHUB_REF"]=="refs/heads/main" and e["ENABLE"]=="true"
+          manual=e["GITHUB_EVENT_NAME"]=="workflow_dispatch"
+          approved=e["MANUAL_APPROVAL"] if manual else e["APPROVED"]
+          if manual and approved:
+              if (e["GITHUB_REF"]!="refs/heads/main" or
+                  not re.fullmatch(r"[a-f0-9]{40}",approved) or
+                  approved!=e["CANDIDATE"] or
+                  e["CLASSIFICATION"] not in ("candidate","review_sensitive")):
+                  raise SystemExit("Manual approval does not match an eligible candidate; no publication.")
+          authorized=bool(approved) if manual else e["ENABLE"]=="true"
+          enabled=(e["GITHUB_REF"]=="refs/heads/main" and authorized
                    and json.loads(Path("apps/nod/config.json").read_text())["available"] is True
                    and re.fullmatch(r"[a-f0-9]{40}",e["CANDIDATE"])
                    and (e["CLASSIFICATION"]=="candidate" or
-                        (e["CLASSIFICATION"]=="review_sensitive" and e["APPROVED"]==e["CANDIDATE"])))
+                        (e["CLASSIFICATION"]=="review_sensitive" and approved==e["CANDIDATE"])))
           with open(e["GITHUB_OUTPUT"],"a") as out:
               out.write("publish="+str(bool(enabled)).lower()+"\n")
           print("Publication authorized by explicit gates:",bool(enabled))

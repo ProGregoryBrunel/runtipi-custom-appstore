@@ -13,7 +13,7 @@ OVERRIDE = ROOT / "docs/nod-runtipi-override.yml"
 
 def run():
     config = json.loads((APP / "config.json").read_text())
-    assert config["available"] is False
+    assert type(config["available"]) is bool
     source = yaml.safe_load((APP / "docker-compose.yml").read_text())
     assert source.pop("x-runtipi")["schema_version"] == 2
     assert len(source["services"]) == 6
