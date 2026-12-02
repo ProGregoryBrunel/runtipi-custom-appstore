@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stable n8n catalog qualification and deterministic promotion (stdlib)."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -23,25 +24,51 @@ def version(value):
     return tuple(map(int, value.split(".")))
 
 
-def stable_version(release):
-    if release.get("tag_name") != "stable" or release.get("draft") or release.get("prerelease"):
-        raise ValueError("Invalid stable release channel")
-    # First release heading, not the greatest version anywhere in the changelog.
-    match = re.search(r"(?m)^#{1,3}[ \t]+(\S+)", release.get("body") or "")
-    if not match:
-        raise ValueError("Unrecognized stable release heading")
-    value = match[1]
-    version(value)
-    return value
-
-
-def release(tag):
-    url = "https://api.github.com/repos/n8n-io/n8n/releases/tags/" + urllib.parse.quote(tag, safe="")
+def request_json(path):
+    url = "https://api.github.com/repos/n8n-io/n8n/" + path
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "n8n-runtipi-watch"}
     if os.getenv("GH_TOKEN"):
         headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
     with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as resp:
         return json.load(resp)
+
+
+def release(tag):
+    return request_json("releases/tags/" + urllib.parse.quote(tag, safe=""))
+
+
+def commit_sha(tag):
+    sha = request_json("commits/" + urllib.parse.quote(tag, safe="")).get("sha", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Invalid upstream commit")
+    return sha
+
+
+def stable_version(stable_release, package):
+    if stable_release.get("tag_name") != "stable" or stable_release.get("draft") or stable_release.get("prerelease"):
+        raise ValueError("Invalid stable release channel")
+    value = package.get("version")
+    if not isinstance(value, str):
+        raise ValueError("No version in official package.json")
+    version(value)
+    return value
+
+
+def official_stable():
+    stable = release("stable")
+    sha = commit_sha("stable")
+    package_blob = request_json("contents/package.json?ref=" + sha)
+    if package_blob.get("encoding") != "base64":
+        raise ValueError("Unexpected GitHub contents format")
+    package = json.loads(base64.b64decode(package_blob["content"]))
+    candidate = stable_version(stable, package)
+    tag = "n8n@" + candidate
+    tagged = release(tag)
+    if tagged.get("tag_name") != tag or tagged.get("draft") or tagged.get("prerelease"):
+        raise ValueError("Stable channel does not match a final versioned release")
+    if commit_sha(tag) != sha or commit_sha("stable") != sha:
+        raise ValueError("Stable tag changed or versioned tag does not match")
+    return candidate
 
 
 def permitted(current, candidate):
@@ -85,10 +112,7 @@ def resolve(candidate):
 def plan():
     config, _ = load_catalog()
     current = config["version"]
-    candidate = stable_version(release("stable"))
-    tagged = release("n8n@" + candidate)
-    if tagged.get("tag_name") != "n8n@" + candidate or tagged.get("draft") or tagged.get("prerelease"):
-        raise ValueError("Stable channel does not match a final versioned release")
+    candidate = official_stable()
     message = f"Catalogue {current}; stable upstream {candidate}."
     pin = ""
     if version(candidate) > version(current) and version(candidate)[0] != version(current)[0]:
@@ -119,11 +143,8 @@ def apply(candidate, pin):
     if config["available"] is not True or not permitted(config["version"], candidate):
         raise ValueError("Promotion not permitted")
     # Recheck the upstream stable channel, do not silently publish an obsolete candidate.
-    if stable_version(release("stable")) != candidate:
+    if official_stable() != candidate:
         raise ValueError("Stable changed during qualification")
-    tagged = release("n8n@" + candidate)
-    if tagged.get("tag_name") != "n8n@" + candidate or tagged.get("draft") or tagged.get("prerelease"):
-        raise ValueError("Candidate is no longer a final release")
     config["version"] = candidate
     config["tipi_version"] += 1
     updated, count = IMAGE_LINE.subn(lambda m: "    image: " + pin, compose)
