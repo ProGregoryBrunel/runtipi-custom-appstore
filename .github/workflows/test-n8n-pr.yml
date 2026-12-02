@@ -1,0 +1,36 @@
+name: n8n candidate tests
+on:
+  pull_request:
+    paths:
+      - 'apps/n8n/**'
+      - 'scripts/smoke_n8n.sh'
+      - 'scripts/n8n_catalog.py'
+      - 'tests/test_n8n_catalog.py'
+      - '.github/workflows/test-n8n-pr.yml'
+      - '.github/workflows/watch-n8n.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate metadata and init script
+        run: |
+          python3 -m json.tool apps/n8n/config.json >/dev/null
+          python3 -m unittest discover -s tests -p test_n8n_catalog.py -v
+          sh -n apps/n8n/data/init-db.sh
+          bash -n scripts/smoke_n8n.sh
+      - name: Verify the official stable channel (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/n8n_catalog.py plan
+      - name: Qualify disposable stack
+        run: |
+          # Exercise the recreation/persistence branch against the same tested pin.
+          export N8N_CANDIDATE_PIN="$(sed -n 's/^    image: \(n8nio\/n8n:.*\)$/\1/p' apps/n8n/docker-compose.yml)"
+          bash scripts/smoke_n8n.sh
