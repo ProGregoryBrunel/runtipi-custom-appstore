@@ -1,6 +1,6 @@
 # n8n: clean installation and recovery
 
-**Review only.** Do not install before the PR is validated, immutable digests are recorded in Compose, and the owner approves publication. This package is marked unavailable deliberately.
+**Initial release: n8n 3.4.2 / PostgreSQL 17.12 Alpine.** Plain Compose and pinned images were qualified in GitHub Actions run 46911494845. Catalog availability does not authorize an unattended production install. Complete the private first-install checkpoints below.
 
 ## Design
 
@@ -9,7 +9,7 @@
 - A separate database administrator and a restricted application login. The init script is only run on a new database; never silently reset credentials on an existing database.
 - Community packages, Code, Execute Command and local file nodes are disabled initially; internal runner bound to its default loopback. Review external runner isolation before enabling Code. SSRF protection enabled, so private HTTP endpoints need an explicit, narrow exception after review. This is not a full network sandbox.
 - HTTPS public URL and secure cookies. Proxy hop count defaults to two for Cloudflare tunnel plus Traefik; validate the real proxy chain before enabling access. Do not trust arbitrary forwarded headers.
-- No host port declared in source Compose. The v4.12.0 builder adds a host mapping only if Open port is enabled. Keep Open port disabled and require HTTPS exposure. Generated networking and bindings must be audited before starting.
+- No host port declared in source Compose. The v4.12.0 builder adds a host mapping only if Open port is enabled. Keep Open port disabled and require HTTPS exposure. The v4.12.0 install form sets exposed=true and openPort=false and disables those switches for force_expose apps. Verify the form and audit effective networking and bindings.
 
 ## Installation checkpoints (owner-operated, not executed by CI)
 
@@ -28,4 +28,4 @@ Use Runtipi stopped-app backups plus a protected PostgreSQL logical dump and the
 
 The watch workflow checks the official stable channel every six hours, reads package.json at the stable commit and corroborates the exact versioned non-prerelease release and commit. After the owner enables the catalog, same-major upgrades are automatically qualified in an isolated read-only GitHub Actions job using the existing image and a disposable database, then the candidate image on that same database. Only on success does a separate trusted main-branch publishing job update the n8n image pin, version and tipi_version (increment by one). It rechecks the stable channel and refuses a changed main tip; no force push. This offers an update in Runtipi after the catalog refresh. **No automatic installation, production connection or restart.** Downgrades, new majors, unknown release formats, failed tests and disabled catalog are not promoted. Review release notes and back up before choosing Update. PostgreSQL remains pinned; its minor updates require separate qualification.
 
-CI tests plain Compose with disposable synthetic data, not the Runtipi generator, Cloudflare, public networking, actual owner login or backup restore. The first plain Compose CI run succeeded (run 46908967468), and its exact image digests are now pinned. Requalification and real target checks remain release gates. The PR test also exercises recreation with the same pin; actual future version-to-version upgrades are tested by the scheduled qualification job.
+CI tests plain Compose with disposable synthetic data, not the Runtipi generator, Cloudflare, public networking, actual owner login or backup restore. The first plain Compose CI run succeeded (run 46908967468), and its exact image digests are now pinned. The final pinned plain Compose tests and live stable-channel lookup passed in run 46911494845. Real target checks remain installation gates. The PR test also exercises recreation with the same pin; actual future version-to-version upgrades are tested by the scheduled qualification job.

@@ -1,7 +1,7 @@
 {
   "name": "n8n",
   "id": "n8n",
-  "available": false,
+  "available": true,
   "exposable": true,
   "no_gui": false,
   "dynamic_config": true,
