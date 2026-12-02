@@ -1,0 +1,49 @@
+{
+  "name": "n8n",
+  "id": "n8n",
+  "available": false,
+  "exposable": true,
+  "no_gui": false,
+  "dynamic_config": true,
+  "port": 5678,
+  "tipi_version": 1,
+  "version": "3.4.2",
+  "categories": [
+    "automation"
+  ],
+  "description": "Fresh n8n deployment with dedicated PostgreSQL and disabled community packages. Review candidate; not yet installable.",
+  "short_desc": "Workflow automation with private PostgreSQL",
+  "author": "n8n",
+  "source": "https://github.com/n8n-io/n8n",
+  "website": "https://n8n.io",
+  "form_fields": [
+    {
+      "type": "password",
+      "label": "PostgreSQL administrator password",
+      "env_variable": "N8N_DB_ADMIN_PASSWORD",
+      "required": true,
+      "regex": "^[A-Za-z0-9]{48,128}$",
+      "pattern_error": "Use 48–128 random alphanumeric characters"
+    },
+    {
+      "type": "password",
+      "label": "PostgreSQL application password",
+      "env_variable": "N8N_DB_APP_PASSWORD",
+      "required": true,
+      "regex": "^[A-Za-z0-9]{48,128}$",
+      "pattern_error": "Use a separate random password"
+    },
+    {
+      "type": "password",
+      "label": "Persistent n8n encryption key",
+      "env_variable": "N8N_ENCRYPTION_KEY",
+      "required": true,
+      "regex": "^[A-Za-z0-9]{48,128}$",
+      "pattern_error": "Use a third independent random secret"
+    }
+  ],
+  "supported_architectures": [
+    "amd64"
+  ],
+  "min_tipi_version": "4.12.0"
+}

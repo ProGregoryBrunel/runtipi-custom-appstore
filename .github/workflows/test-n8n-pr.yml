@@ -1,0 +1,26 @@
+name: n8n candidate tests
+on:
+  pull_request:
+    paths:
+      - 'apps/n8n/**'
+      - 'scripts/smoke_n8n.sh'
+      - '.github/workflows/test-n8n-pr.yml'
+      - '.github/workflows/watch-n8n.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate metadata and init script
+        run: |
+          python3 -m json.tool apps/n8n/config.json >/dev/null
+          sh -n apps/n8n/data/init-db.sh
+          bash -n scripts/smoke_n8n.sh
+      - name: Qualify disposable stack
+        run: bash scripts/smoke_n8n.sh
