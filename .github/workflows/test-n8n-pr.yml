@@ -25,6 +25,10 @@ jobs:
           python3 -m unittest discover -s tests -p test_n8n_catalog.py -v
           sh -n apps/n8n/data/init-db.sh
           bash -n scripts/smoke_n8n.sh
+      - name: Verify the official stable channel (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/n8n_catalog.py plan
       - name: Qualify disposable stack
         run: |
           # Exercise the recreation/persistence branch against the same tested pin.

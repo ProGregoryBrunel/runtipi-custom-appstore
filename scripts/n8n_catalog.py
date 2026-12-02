@@ -27,7 +27,7 @@ def stable_version(release):
     if release.get("tag_name") != "stable" or release.get("draft") or release.get("prerelease"):
         raise ValueError("Invalid stable release channel")
     # First release heading, not the greatest version anywhere in the changelog.
-    match = re.search(r"(?m)^#{1,3}\s+(\d+\.\d+\.\d+)(?:\s|$)", release.get("body") or "")
+    match = re.search(r"(?m)^#{1,3}[ \t]+(\S+)", release.get("body") or "")
     if not match:
         raise ValueError("Unrecognized stable release heading")
     value = match[1]

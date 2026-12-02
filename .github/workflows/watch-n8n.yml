@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin main
-          test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse FETCH_HEAD)" = "$(git rev-parse HEAD)"
           python3 scripts/n8n_catalog.py apply "$CANDIDATE" "$IMAGE_PIN"
           test "$(git diff --name-only | sort)" = "$(printf '%s\n' apps/n8n/config.json apps/n8n/docker-compose.yml)"
           git diff --check

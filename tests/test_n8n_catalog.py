@@ -1,6 +1,9 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import json
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("n8n_catalog", Path(__file__).resolve().parents[1] / "scripts/n8n_catalog.py")
 catalog = importlib.util.module_from_spec(spec)
@@ -36,6 +39,39 @@ class TestN8nCatalog(unittest.TestCase):
     def test_repository_pins(self):
         config, _ = catalog.load_catalog()
         self.assertGreaterEqual(config["tipi_version"], 1)
+
+
+    def test_apply_updates_only_version_revision_and_pin(self):
+        current = {"available": True, "version": "3.4.2", "tipi_version": 1, "id": "n8n"}
+        old = "n8nio/n8n:3.4.2@sha256:" + "a" * 64
+        new = "n8nio/n8n:3.4.3@sha256:" + "b" * 64
+        compose = "services:\n  n8n:\n    image: " + old + "\n  db:\n    image: postgres:17.12-alpine@sha256:" + "c"*64 + "\n"
+        with TemporaryDirectory() as temp:
+            config_path, compose_path = Path(temp)/"config.json", Path(temp)/"docker-compose.yml"
+            config_path.write_text(json.dumps(current))
+            compose_path.write_text(compose)
+            with patch.object(catalog, "CONFIG", config_path), patch.object(catalog, "COMPOSE", compose_path), patch.object(catalog, "release", side_effect=[{"tag_name":"stable","body":"## 3.4.3 (2026-12-03)"},{"tag_name":"n8n@3.4.3","draft":False,"prerelease":False}]):
+                catalog.apply("3.4.3", new)
+                self.assertEqual(json.loads(config_path.read_text()), {**current, "version":"3.4.3", "tipi_version":2})
+                self.assertEqual(compose_path.read_text(), compose.replace(old,new))
+                with self.assertRaises(ValueError):
+                    catalog.apply("3.4.3", new)
+
+    def test_apply_refuses_disabled_catalog_and_major_change(self):
+        old = "n8nio/n8n:3.4.2@sha256:" + "a" * 64
+        for enabled, target in [(False,"3.4.3"),(True,"4.0.0"),(True,"3.4.1")]:
+            with TemporaryDirectory() as temp:
+                config_path, compose_path = Path(temp)/"config.json", Path(temp)/"docker-compose.yml"
+                initial = json.dumps({"available":enabled,"version":"3.4.2","tipi_version":1})
+                compose = "services:\n  n8n:\n    image: "+old+"\n"
+                config_path.write_text(initial)
+                compose_path.write_text(compose)
+                with patch.object(catalog,"CONFIG",config_path), patch.object(catalog,"COMPOSE",compose_path), patch.object(catalog,"release") as upstream:
+                    with self.assertRaises(ValueError):
+                        catalog.apply(target,"n8nio/n8n:"+target+"@sha256:"+"b"*64)
+                    upstream.assert_not_called()
+                self.assertEqual(config_path.read_text(),initial)
+                self.assertEqual(compose_path.read_text(),compose)
 
 
 if __name__ == "__main__":
