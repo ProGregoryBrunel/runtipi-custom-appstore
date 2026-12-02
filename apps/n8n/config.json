@@ -11,7 +11,7 @@
   "categories": [
     "automation"
   ],
-  "description": "Fresh n8n deployment with dedicated PostgreSQL and disabled community packages. Review candidate; not yet installable.",
+  "description": "Workflow automation with dedicated PostgreSQL, isolated database networking and disabled community packages.",
   "short_desc": "Workflow automation with private PostgreSQL",
   "author": "n8n",
   "source": "https://github.com/n8n-io/n8n",
@@ -45,5 +45,7 @@
   "supported_architectures": [
     "amd64"
   ],
-  "min_tipi_version": "4.12.0"
+  "min_tipi_version": "4.12.0",
+  "force_expose": true,
+  "https": true
 }

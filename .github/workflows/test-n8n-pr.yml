@@ -4,6 +4,8 @@ on:
     paths:
       - 'apps/n8n/**'
       - 'scripts/smoke_n8n.sh'
+      - 'scripts/n8n_catalog.py'
+      - 'tests/test_n8n_catalog.py'
       - '.github/workflows/test-n8n-pr.yml'
       - '.github/workflows/watch-n8n.yml'
   workflow_dispatch:
@@ -20,7 +22,11 @@ jobs:
       - name: Validate metadata and init script
         run: |
           python3 -m json.tool apps/n8n/config.json >/dev/null
+          python3 -m unittest discover -s tests -p test_n8n_catalog.py -v
           sh -n apps/n8n/data/init-db.sh
           bash -n scripts/smoke_n8n.sh
       - name: Qualify disposable stack
-        run: bash scripts/smoke_n8n.sh
+        run: |
+          # Exercise the recreation/persistence branch against the same tested pin.
+          export N8N_CANDIDATE_PIN="$(sed -n 's/^    image: \(n8nio\/n8n:.*\)$/\1/p' apps/n8n/docker-compose.yml)"
+          bash scripts/smoke_n8n.sh

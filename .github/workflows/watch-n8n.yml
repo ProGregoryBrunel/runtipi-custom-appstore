@@ -1,40 +1,62 @@
-name: Watch n8n stable
+name: Watch and qualify n8n stable
 on:
   schedule:
     - cron: '27 */6 * * *'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: n8n-catalog-promotion
+  cancel-in-progress: false
 jobs:
-  watch:
+  qualify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      pin: ${{ steps.plan.outputs.pin }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p test_n8n_catalog.py -v
+      - name: Detect and lock official stable candidate
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/n8n_catalog.py plan
+      - name: Qualify upgrade from current pinned catalog
+        if: steps.plan.outputs.pin != ''
+        env:
+          N8N_CANDIDATE_PIN: ${{ steps.plan.outputs.pin }}
+        run: bash scripts/smoke_n8n.sh
+  publish:
+    needs: qualify
+    if: github.ref == 'refs/heads/main' && needs.qualify.result == 'success' && needs.qualify.outputs.pin != ''
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
-          persist-credentials: false
-      - name: Compare official stable channel
+          ref: ${{ github.sha }}
+          persist-credentials: true
+      - name: Publish only the qualified catalog revision
         env:
           GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ needs.qualify.outputs.version }}
+          IMAGE_PIN: ${{ needs.qualify.outputs.pin }}
         run: |
-          python3 - <<'PY'
-          import json, os, re, urllib.request
-          from pathlib import Path
-          current = json.loads(Path("apps/n8n/config.json").read_text())["version"]
-          req = urllib.request.Request("https://api.github.com/repos/n8n-io/n8n/releases/tags/stable", headers={"Authorization": "Bearer " + os.environ["GH_TOKEN"], "Accept": "application/vnd.github+json"})
-          with urllib.request.urlopen(req, timeout=30) as resp:
-              release = json.load(resp)
-          assert not release["draft"] and not release["prerelease"], "unexpected stable channel"
-          match = re.search(r"^#{1,3}\s+(?:\[)?(\d+\.\d+\.\d+)(?:\]|\s|$)", release.get("body") or "", re.M)
-          assert match, "stable version not recognized; inspect upstream manually"
-          candidate = match.group(1)
-          a, b = [tuple(map(int, x.split("."))) for x in (current, candidate)]
-          message = f"Catalog: {current}; upstream stable: {candidate}."
-          if b > a:
-              message += " New major: manual migration review required." if b[0] != a[0] else " Candidate: qualify images and open a review PR."
-              print("::notice title=n8n stable update::" + message)
-          else:
-              print(message)
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
-              print(message, file=out)
-          PY
+          set -euo pipefail
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)"
+          python3 scripts/n8n_catalog.py apply "$CANDIDATE" "$IMAGE_PIN"
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' apps/n8n/config.json apps/n8n/docker-compose.yml)"
+          git diff --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add apps/n8n/config.json apps/n8n/docker-compose.yml
+          git commit -m "chore(n8n): publish qualified stable $CANDIDATE"
+          git push origin HEAD:main

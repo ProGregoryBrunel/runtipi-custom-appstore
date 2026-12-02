@@ -1,7 +1,7 @@
 # REVIEW ONLY: available=false until image locks and target validation pass.
 services:
   n8n:
-    image: n8nio/n8n:3.4.2
+    image: n8nio/n8n:3.4.2@sha256:bcd52643198539845200949626d721142a4a37732b2db36c57d1fb55c5c9587d
     user: "1000:1000"
     restart: unless-stopped
     cap_drop: [ALL]
@@ -10,7 +10,7 @@ services:
     environment:
       TZ: ${TZ:-UTC}
       GENERIC_TIMEZONE: ${TZ:-UTC}
-      N8N_HOST: ${APP_DOMAIN:?Set app domain}
+      N8N_HOST: ${APP_HOST:-${APP_DOMAIN:?Set app domain}}
       N8N_PORT: "5678"
       N8N_PROTOCOL: https
       N8N_EDITOR_BASE_URL: https://${APP_DOMAIN}/
@@ -52,7 +52,7 @@ services:
       is_main: true
       internal_port: 5678
   db:
-    image: postgres:17.12-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     security_opt: [no-new-privileges:true]
     environment:

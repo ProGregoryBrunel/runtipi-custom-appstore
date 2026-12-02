@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 D="$(mktemp -d)"
-export APP_DATA_DIR="$D" APP_DOMAIN=n8n.example.invalid TZ=UTC
+export APP_DATA_DIR="$D" APP_DOMAIN=n8n.example.invalid APP_HOST=n8n.example.invalid TZ=UTC
 export N8N_DB_ADMIN_PASSWORD="$(openssl rand -hex 32)"
 export N8N_DB_APP_PASSWORD="$(openssl rand -hex 32)"
 export N8N_ENCRYPTION_KEY="$(openssl rand -hex 32)"
@@ -46,7 +46,8 @@ Path(sys.argv[2]).write_text("\n".join(lines) + "\n")
 PY
 "${C[@]}" config --quiet
 "${C[@]}" up -d --wait --wait-timeout 420
-"${C[@]}" exec -T n8n n8n --version | grep -Fx 3.4.2
+EXPECTED="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$ROOT/apps/n8n/config.json")"
+"${C[@]}" exec -T n8n n8n --version | grep -Fx "$EXPECTED"
 "${C[@]}" exec -T db sh -ec 'PGPASSWORD="$N8N_DB_APP_PASSWORD" psql -X -w -h 127.0.0.1 -U n8n -d n8n -Atqc "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user" | grep -qx t'
 "${C[@]}" exec -T n8n node -e "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 for service in n8n db; do
@@ -56,3 +57,31 @@ for service in n8n db; do
 done
 test "$(docker inspect --format '{{len .NetworkSettings.Networks}}' "$("${C[@]}" ps -q db)")" = 1
 echo "Plain Compose integration checks passed; Runtipi target qualification still required."
+
+# Exercise the upgrade on the same disposable database and encryption key.
+# No production data is ever used; this does not prove all real workflows migrate.
+if [ -n "${N8N_CANDIDATE_PIN:-}" ]; then
+  python3 - "$D/locks.yml" <<'PY'
+import os, re, sys, subprocess, json
+from pathlib import Path
+p = Path(sys.argv[1])
+pin = os.environ["N8N_CANDIDATE_PIN"]
+assert re.fullmatch(r"n8nio/n8n:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}", pin)
+raw = json.loads(subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", pin]))
+assert any(m.get("platform", {}).get("os") == "linux" and m.get("platform", {}).get("architecture") == "amd64" for m in raw.get("manifests", []))
+text = p.read_text()
+text, count = re.subn(r"(?m)^(    image: )n8nio/n8n:\S+$", lambda m: m[1]+pin, text)
+assert count == 1
+p.write_text(text)
+PY
+  "${C[@]}" exec -T db sh -ec 'PGPASSWORD="$N8N_DB_APP_PASSWORD" psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -U n8n -d n8n -c "CREATE SCHEMA ci_probe; CREATE TABLE ci_probe.marker (value integer); INSERT INTO ci_probe.marker VALUES (42);"'
+  "${C[@]}" config --quiet
+  "${C[@]}" up -d --wait --wait-timeout 420 --no-deps --force-recreate n8n
+  target="${N8N_CANDIDATE_PIN#n8nio/n8n:}"
+  target="${target%@sha256:*}"
+  "${C[@]}" exec -T n8n n8n --version | grep -Fx "$target"
+  "${C[@]}" exec -T n8n node -e "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  "${C[@]}" exec -T db sh -ec 'PGPASSWORD="$N8N_DB_APP_PASSWORD" psql -X -w -h 127.0.0.1 -U n8n -d n8n -Atqc "SELECT value FROM ci_probe.marker" | grep -qx 42'
+  "${C[@]}" exec -T db sh -ec 'PGPASSWORD="$N8N_DB_APP_PASSWORD" psql -X -w -h 127.0.0.1 -U n8n -d n8n -Atqc "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls) FROM pg_roles WHERE rolname=current_user" | grep -qx t'
+  echo "Candidate startup and persistence check passed."
+fi
