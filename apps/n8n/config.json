@@ -6,8 +6,8 @@
   "no_gui": false,
   "dynamic_config": true,
   "port": 5678,
-  "tipi_version": 3,
-  "version": "3.4.4",
+  "tipi_version": 4,
+  "version": "3.4.5",
   "categories": [
     "automation"
   ],
