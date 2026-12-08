@@ -5,7 +5,7 @@
 # in this reusable app-store manifest.
 services:
   hermes-agent:
-    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    image: nousresearch/hermes-agent:v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
     command: gateway run
     environment:
       - TZ=${TZ}
@@ -21,10 +21,10 @@ services:
       - ${APP_DATA_DIR}/hermes-home:/home/hermes/.hermes
       - ${APP_DATA_DIR}/opt-data:/opt/data
       - ${APP_DATA_DIR}/workspace:/workspace
-      - hermes-agent-src-v0236:/opt/hermes
+      - hermes-agent-src-v100:/opt/hermes
 
   hermes-webui:
-    image: ghcr.io/nesquena/hermes-webui:0.52.763@sha256:ee5c5506e5183d25c07a5ee152e731d903fef77ac9cfc59f242cdac2a351a77f
+    image: ghcr.io/nesquena/hermes-webui:0.52.777@sha256:f75204f31c74534db31ee4425396e145b2dce48218a52db292b4c2928102a6f4
     depends_on:
       - hermes-agent
     environment:
@@ -43,14 +43,14 @@ services:
       - WANTED_GID=${HERMES_GID:-1000}
     volumes:
       - ${APP_DATA_DIR}/hermes-home:/home/hermeswebui/.hermes
-      - hermes-agent-src-v0236:/home/hermeswebui/.hermes/hermes-agent:ro
+      - hermes-agent-src-v100:/home/hermeswebui/.hermes/hermes-agent:ro
       - ${APP_DATA_DIR}/workspace:/workspace
     x-runtipi:
       is_main: true
       internal_port: 8787
 
 volumes:
-  hermes-agent-src-v0236:
+  hermes-agent-src-v100:
 
 x-runtipi:
   schema_version: 2
